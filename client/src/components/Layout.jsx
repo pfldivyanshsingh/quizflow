@@ -15,7 +15,7 @@ export default function Layout({ children }) {
     <>
       <header className="topbar">
         <Link className="brand" to="/">
-          Quiz<span>Flow</span>
+          WayQuiz<span> Flow</span>
           <span className="brand-dot">.</span>
         </Link>
 
