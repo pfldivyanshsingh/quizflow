@@ -147,6 +147,7 @@ export async function publishQuiz(req, res) {
   quiz.status = 'published'; await quiz.save();
   res.json({ quiz });
 }
+
 export async function updateQuiz(req, res) {
   try {
     const quiz = await Quiz.findOne({
@@ -155,12 +156,9 @@ export async function updateQuiz(req, res) {
     });
 
     if (!quiz) {
-      return res.status(404).json({
-        message: 'Quiz not found'
-      });
+      return res.status(404).json({ message: 'Quiz not found' });
     }
 
-    // Prevent editing while someone is taking the quiz
     const activeAttempt = await Attempt.exists({
       quiz: quiz._id,
       status: 'in_progress'
@@ -172,31 +170,6 @@ export async function updateQuiz(req, res) {
       });
     }
 
-    // Prevent changing questions after submitted attempts
-    if (req.body.questions !== undefined) {
-      const submittedAttempt = await Attempt.exists({
-        quiz: quiz._id,
-        status: 'submitted'
-      });
-
-      if (submittedAttempt) {
-        return res.status(409).json({
-          message: 'Question editing is disabled because this quiz already has submitted attempts. You can still edit quiz settings.'
-        });
-      }
-
-      const error = validateQuestions(req.body.questions);
-
-      if (error) {
-        return res.status(400).json({
-          message: error
-        });
-      }
-
-      quiz.questions = req.body.questions;
-    }
-
-    // Update quiz settings
     const allowed = [
       'title',
       'description',
@@ -209,6 +182,46 @@ export async function updateQuiz(req, res) {
     for (const key of allowed) {
       if (req.body[key] !== undefined) {
         quiz[key] = req.body[key];
+      }
+    }
+
+    if (req.body.questions !== undefined) {
+      const normalize = questions =>
+        questions.map(q => ({
+          text: q.text,
+          type: q.type,
+          marks: q.marks,
+          negativeMarks: q.negativeMarks,
+          explanation: q.explanation || '',
+          options: q.options.map(o => ({
+            text: o.text,
+            isCorrect: !!o.isCorrect
+          }))
+        }));
+
+      const questionsChanged =
+        JSON.stringify(normalize(req.body.questions)) !==
+        JSON.stringify(normalize(quiz.questions));
+
+      if (questionsChanged) {
+        const submittedAttempt = await Attempt.exists({
+          quiz: quiz._id,
+          status: 'submitted'
+        });
+
+        if (submittedAttempt) {
+          return res.status(409).json({
+            message: 'Question editing is disabled because this quiz already has submitted attempts. You can still edit quiz settings.'
+          });
+        }
+
+        const error = validateQuestions(req.body.questions);
+
+        if (error) {
+          return res.status(400).json({ message: error });
+        }
+
+        quiz.questions = req.body.questions;
       }
     }
 
@@ -228,6 +241,7 @@ export async function updateQuiz(req, res) {
     });
   }
 }
+
 export async function analytics(req, res) {
   const quiz = await Quiz.findOne({ _id: req.params.id, creator: req.user._id });
   if (!quiz) return res.status(404).json({ message: 'Quiz not found' });
