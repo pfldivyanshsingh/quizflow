@@ -1,0 +1,49 @@
+
+import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+
+export default function Layout({ children }) {
+  const { user, logout } = useAuth();
+  const nav = useNavigate();
+
+  const handleLogout = async () => {
+    await logout();
+    nav('/login');
+  };
+
+  return (
+    <>
+      <header className="topbar">
+        <Link className="brand" to="/">
+          Quiz<span>Flow</span>
+          <span className="brand-dot">.</span>
+        </Link>
+
+        <nav className="topbar-nav">
+          {user && (
+            <>
+              <div className="user-info">
+                <span className="user-name">{user.name}</span>
+                <span className="user-role">
+                  {user.role?.toUpperCase()}
+                </span>
+              </div>
+
+              <button
+                className="logout-btn"
+                onClick={handleLogout}
+              >
+                <span>Log out</span>
+                <span className="logout-arrow">→</span>
+              </button>
+            </>
+          )}
+        </nav>
+      </header>
+
+      <main className="container">
+        {children}
+      </main>
+    </>
+  );
+}
