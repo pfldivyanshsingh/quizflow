@@ -1619,3 +1619,24 @@ main.container:has(.home-page) {
   padding-top: 0 !important;
   padding-bottom: 0 !important;
 }
+
+
+.footer {
+  background: #151827;
+  color: #c3c5d0;
+  border-top: 1px solid #292e42;
+  padding: 28px 5%;
+}
+
+.footer a {
+  color: #a5a0ff;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.footer a:hover {
+  color: #ffffff;
+}
+
+
+

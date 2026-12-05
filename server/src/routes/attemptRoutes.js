@@ -15,21 +15,27 @@ import {
   myAttempts
 } from '../controllers/attemptController.js';
 
-const router = Router();
+import { quizJoinLimiter } from '../middleware/rateLimiter.js';
 
+const router = Router();
 
 // Start or resume an attempt
 // Supports registered users and guests
-router.post('/start', optionalAuth, (req, res, next) => {
-  if (req.user && req.user.role !== 'answerer') {
-    return res.status(403).json({
-      message: 'Only answerers can participate in quizzes.'
-    });
-  }
+router.post(
+  '/start',
+  quizJoinLimiter,
+  optionalAuth,
+  (req, res, next) => {
+    if (req.user && req.user.role !== 'answerer') {
+      return res.status(403).json({
+        message: 'Only answerers can participate in quizzes.'
+      });
+    }
 
-  next();
-}, startAttempt);
-
+    next();
+  },
+  startAttempt
+);
 
 // Save an answer
 router.put(
@@ -38,7 +44,6 @@ router.put(
   saveResponse
 );
 
-
 // Submit an attempt
 router.post(
   '/:id/submit',
@@ -46,14 +51,12 @@ router.post(
   submitAttempt
 );
 
-
 // Get result
 router.get(
   '/:id/result',
   optionalAuth,
   getResult
 );
-
 
 // Registered answerer's attempt history
 router.get(
