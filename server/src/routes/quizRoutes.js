@@ -1,3 +1,4 @@
+
 import { Router } from 'express';
 import { protect, allow } from '../middleware/auth.js';
 
@@ -8,10 +9,9 @@ import {
   getCreatorQuiz,
   publishQuiz,
   updateQuiz,
-  analytics
-} from '../controllers/quizController.js';
-import {
-  quizAttemptDetails
+  analytics,
+  quizAttemptDetails,
+  toggleQuizActive
 } from '../controllers/quizController.js';
 
 const router = Router();
@@ -30,7 +30,16 @@ router.put('/:id', protect, allow('creator'), updateQuiz);
 
 router.post('/:id/publish', protect, allow('creator'), publishQuiz);
 
+// Activate or deactivate a published quiz
+router.patch('/:id/active', protect, allow('creator'), toggleQuizActive);
+
 router.get('/:id/analytics', protect, allow('creator'), analytics);
-router.get('/:id/attempts/:attemptId', protect, allow('creator'), quizAttemptDetails);
+
+router.get(
+  '/:id/attempts/:attemptId',
+  protect,
+  allow('creator'),
+  quizAttemptDetails
+);
 
 export default router;

@@ -45,6 +45,7 @@ function calculateTotalMarks(quiz) {
 
 
 // Start or resume an attempt
+
 export async function startAttempt(req, res) {
   try {
     const quiz = await Quiz.findOne({
@@ -64,7 +65,8 @@ export async function startAttempt(req, res) {
       });
     }
 
-    // Resume an existing active attempt
+    // Check for an existing attempt first.
+    // Participants can resume an attempt even if the quiz is inactive.
     let attempt = await Attempt.findOne({
       quiz: quiz._id,
       participant: req.user._id,
@@ -72,6 +74,13 @@ export async function startAttempt(req, res) {
     });
 
     if (!attempt) {
+      // Prevent new attempts on inactive quizzes
+      if (quiz.isActive === false) {
+        return res.status(403).json({
+          message: 'This quiz is currently inactive.'
+        });
+      }
+
       // Only submitted attempts count towards the limit
       const count = await Attempt.countDocuments({
         quiz: quiz._id,
@@ -105,6 +114,7 @@ export async function startAttempt(req, res) {
     });
   }
 }
+
 
 
 // Save an answer

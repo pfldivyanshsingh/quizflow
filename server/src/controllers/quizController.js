@@ -121,6 +121,11 @@ export async function getQuiz(req, res) {
       message: 'Quiz not found or not published'
     });
   }
+  if (quiz.isActive === false) {
+  return res.status(403).json({
+    message: 'This quiz is currently inactive.'
+  });
+}
 
   if (
     quiz.access === 'private' &&
@@ -306,6 +311,52 @@ export async function publishQuiz(req, res) {
   res.json({ quiz });
 }
 
+
+export async function toggleQuizActive(req, res) {
+  try {
+    const quiz = await Quiz.findOne({
+      _id: req.params.id,
+      creator: req.user._id
+    });
+
+    if (!quiz) {
+      return res.status(404).json({
+        message: 'Quiz not found'
+      });
+    }
+
+    if (quiz.status !== 'published') {
+      return res.status(400).json({
+        message: 'Only published quizzes can be activated or deactivated.'
+      });
+    }
+
+    if (typeof req.body.isActive !== 'boolean') {
+      return res.status(400).json({
+        message: 'Please provide a valid active status.'
+      });
+    }
+
+    quiz.isActive = req.body.isActive;
+    await quiz.save();
+
+    res.json({
+      message: quiz.isActive
+        ? 'Quiz activated successfully'
+        : 'Quiz deactivated successfully',
+      quiz
+    });
+
+  } catch (error) {
+    console.error('Toggle quiz active error:', error);
+    res.status(500).json({
+      message: 'Failed to update quiz status'
+    });
+  }
+}
+
+
+
 export async function updateQuiz(req, res) {
   try {
     const quiz = await Quiz.findOne({
@@ -318,6 +369,7 @@ export async function updateQuiz(req, res) {
         message: 'Quiz not found'
       });
     }
+
 
     const activeAttempt = await Attempt.exists({
       quiz: quiz._id,

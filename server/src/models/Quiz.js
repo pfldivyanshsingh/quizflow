@@ -34,6 +34,8 @@ const quizSchema = new mongoose.Schema({
   negativeMarks: { type: Number, min: 0 },
 
   status: { type: String, enum: ['draft', 'published', 'archived'], default: 'draft' },
+  isActive: {type: Boolean,default: true},
+
   questions: { type: [questionSchema], default: [] }
 
 }, { timestamps: true });

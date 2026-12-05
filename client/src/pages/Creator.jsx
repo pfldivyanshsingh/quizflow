@@ -36,6 +36,29 @@ export default function Creator() {
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(blankForm());
 
+  async function toggleActive(quiz) {
+  const nextStatus = quiz.isActive === false;
+
+  const confirmed = window.confirm(
+    nextStatus
+      ? `Reactivate "${quiz.title}"? Participants will be able to start new attempts.`
+      : `Deactivate "${quiz.title}"? Participants will no longer be able to start new attempts.`
+  );
+
+  if (!confirmed) return;
+
+  try {
+    await api.patch(`/quizzes/${quiz._id}/active`, {
+      isActive: nextStatus
+    });
+
+    await load();
+  } catch (e) {
+    setError(e.response?.data?.message || e.message);
+  }
+}
+
+
   async function load() {
     try {
       const res = await api.get('/quizzes/my');
@@ -810,57 +833,150 @@ function addImportedQuestions() {
         </form>
       )}
 
-      <div className="cards">
-        {quizzes.map(q => (
-          <article className="card" key={q._id}>
-            <div className="row between">
-              <span className={`status ${q.status}`}>
-                {q.status}
-              </span>
+      
+<div>
+  <h2>Active quizzes</h2>
 
-              <span className="muted small">
-                {q.participantCount || 0} submissions
-              </span>
-            </div>
+  <div className="cards">
+    {quizzes
+      .filter(q => q.status === 'published' && q.isActive !== false)
+      .map(q => (
+        <article className="card" key={q._id}>
+          <div className="row between">
+            <span className="status published">Active</span>
 
-            <h3>{q.title}</h3>
+            <span className="muted small">
+              {q.participantCount || 0} submissions
+            </span>
+          </div>
 
-            <p className="muted">
-              {q.questions?.length || 0} questions · {q.durationMinutes} min
-            </p>
+          <h3>{q.title}</h3>
 
-            <p>
-              Join code: <strong>{q.code}</strong>
-            </p>
+          <p className="muted">
+            {q.questions?.length || 0} questions · {q.durationMinutes} min
+          </p>
 
-            <div className="row">
-              <button
-                className="secondary"
-                onClick={() => openEdit(q._id)}
-              >
-                Edit quiz
-              </button>
+          <p>
+            Join code: <strong>{q.code}</strong>
+          </p>
 
-              <button
-                className="secondary"
-                onClick={() => publish(q._id)}
-                disabled={q.status === 'published'}
-              >
-                Publish
-              </button>
+          <div className="row">
+            <button
+              className="secondary"
+              onClick={() => openEdit(q._id)}
+            >
+              Edit quiz
+            </button>
 
-              {q.status === 'published' && (
-                <Link
-                  to={`/creator/analytics/${q._id}`}
-                  className="primary inline back-button"
-                >
-                  View analytics →
-                </Link>
-              )}
-            </div>
-          </article>
-        ))}
-      </div>
+            <button
+              className="secondary"
+              onClick={() => toggleActive(q)}
+            >
+              Deactivate
+            </button>
+
+            <Link
+              to={`/creator/analytics/${q._id}`}
+              className="primary inline back-button"
+            >
+              View analytics →
+            </Link>
+          </div>
+        </article>
+      ))}
+  </div>
+
+  <h2>Inactive quizzes</h2>
+
+  <div className="cards">
+    {quizzes
+      .filter(q => q.status === 'published' && q.isActive === false)
+      .map(q => (
+        <article className="card" key={q._id}>
+          <div className="row between">
+            <span className="status archived">Inactive</span>
+
+            <span className="muted small">
+              {q.participantCount || 0} submissions
+            </span>
+          </div>
+
+          <h3>{q.title}</h3>
+
+          <p className="muted">
+            {q.questions?.length || 0} questions · {q.durationMinutes} min
+          </p>
+
+          <p>
+            Join code: <strong>{q.code}</strong>
+          </p>
+
+          <div className="row">
+            <button
+              className="secondary"
+              onClick={() => openEdit(q._id)}
+            >
+              Edit quiz
+            </button>
+
+            <button
+              className="primary"
+              onClick={() => toggleActive(q)}
+            >
+              Reactivate
+            </button>
+
+            <Link
+              to={`/creator/analytics/${q._id}`}
+              className="primary inline back-button"
+            >
+              View analytics →
+            </Link>
+          </div>
+        </article>
+      ))}
+  </div>
+
+  <h2>Draft quizzes</h2>
+
+  <div className="cards">
+    {quizzes
+      .filter(q => q.status === 'draft')
+      .map(q => (
+        <article className="card" key={q._id}>
+          <div className="row between">
+            <span className="status draft">Draft</span>
+            <span className="muted small">
+              {q.questions?.length || 0} questions
+            </span>
+          </div>
+
+          <h3>{q.title}</h3>
+
+          <p className="muted">
+            {q.durationMinutes} min
+          </p>
+
+          <div className="row">
+            <button
+              className="secondary"
+              onClick={() => openEdit(q._id)}
+            >
+              Edit quiz
+            </button>
+
+            <button
+              className="primary"
+              onClick={() => publish(q._id)}
+            >
+              Publish
+            </button>
+          </div>
+        </article>
+      ))}
+  </div>
+</div>
+
     </>
   );
 }
