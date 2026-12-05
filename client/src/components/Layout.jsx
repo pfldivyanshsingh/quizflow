@@ -20,7 +20,7 @@ export default function Layout({ children }) {
         </Link>
 
         <nav className="topbar-nav">
-          {user && (
+          {user ? (
             <>
               <div className="user-info">
                 <span className="user-name">{user.name}</span>
@@ -36,6 +36,16 @@ export default function Layout({ children }) {
                 <span>Log out</span>
                 <span className="logout-arrow">→</span>
               </button>
+            </>
+          ) : (
+            <>
+              <Link className="nav-login" to="/login">
+                Login
+              </Link>
+
+              <Link className="nav-signup" to="/register">
+                Sign Up
+              </Link>
             </>
           )}
         </nav>

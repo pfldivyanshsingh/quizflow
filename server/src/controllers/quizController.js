@@ -110,34 +110,49 @@ export async function myQuizzes(req, res) {
   });
 }
 
+
 export async function getQuiz(req, res) {
-  const quiz = await Quiz.findOne({
-    code: req.params.code,
-    status: 'published'
-  });
+  try {
+    const quiz = await Quiz.findOne({
+      code: String(req.params.code || '').trim().toUpperCase(),
+      status: 'published'
+    });
 
-  if (!quiz) {
-    return res.status(404).json({
-      message: 'Quiz not found or not published'
+    if (!quiz) {
+      return res.status(404).json({
+        message: 'Quiz not found or not published'
+      });
+    }
+
+    if (quiz.isActive === false) {
+      return res.status(403).json({
+        message: 'This quiz is currently inactive.'
+      });
+    }
+
+    if (req.user && req.user.role !== 'answerer') {
+      return res.status(403).json({
+        message: 'Only answerers can join quizzes.'
+      });
+    }
+
+    if (quiz.access === 'private' && !req.user) {
+      return res.status(401).json({
+        message: 'Please log in to join this private quiz.'
+      });
+    }
+
+    res.json({
+      quiz: safeQuiz(quiz)
+    });
+
+  } catch (error) {
+    res.status(500).json({
+      message: 'Failed to fetch quiz.'
     });
   }
-  if (quiz.isActive === false) {
-  return res.status(403).json({
-    message: 'This quiz is currently inactive.'
-  });
 }
 
-  if (
-    quiz.access === 'private' &&
-    !quiz.creator.equals(req.user?._id)
-  ) {
-    return res.status(403).json({
-      message: 'This quiz is private'
-    });
-  }
-
-  res.json({ quiz: safeQuiz(quiz) });
-}
 
 // Get quiz details for creator editing
 export async function getCreatorQuiz(req, res) {
@@ -156,124 +171,149 @@ export async function getCreatorQuiz(req, res) {
 }
 
 // Get one participant's answers and marking details
+
 export async function quizAttemptDetails(req, res) {
-  const quiz = await Quiz.findOne({
-    _id: req.params.id,
-    creator: req.user._id
-  });
-
-  if (!quiz) {
-    return res.status(404).json({
-      message: 'Quiz not found'
+  try {
+    const quiz = await Quiz.findOne({
+      _id: req.params.id,
+      creator: req.user._id
     });
-  }
 
-  const attempt = await Attempt.findOne({
-    _id: req.params.attemptId,
-    quiz: quiz._id
-  }).populate('participant', 'name email');
-
-  if (!attempt) {
-    return res.status(404).json({
-      message: 'Attempt not found'
-    });
-  }
-
-  const submitted = attempt.status === 'submitted';
-
-  // Use quiz-level marking for new quizzes.
-  // Retain question-level marking for older quizzes.
-  const usesQuizLevelMarks = quiz.correctMarks !== undefined &&
-    quiz.correctMarks !== null;
-
-  let negativeMarksDeducted = 0;
-
-  const review = quiz.questions.map((q, index) => {
-    const response = attempt.responses.find(
-      r => String(r.questionId) === String(q._id)
-    );
-
-    const selectedIds = (
-      response?.selectedOptionIds || []
-    ).map(String);
-
-    const correctIds = q.options
-      .filter(o => o.isCorrect)
-      .map(o => String(o._id));
-
-    const answered = selectedIds.length > 0;
-
-    const isCorrect =
-      answered &&
-      selectedIds.length === correctIds.length &&
-      selectedIds.every(id => correctIds.includes(id));
-
-    const questionCorrectMarks = usesQuizLevelMarks
-      ? quiz.correctMarks
-      : q.marks;
-
-    const questionNegativeMarks = usesQuizLevelMarks
-      ? quiz.negativeMarks
-      : q.negativeMarks;
-
-    const marksAwarded = !submitted
-      ? null
-      : !answered
-        ? 0
-        : isCorrect
-          ? questionCorrectMarks
-          : -questionNegativeMarks;
-
-    if (submitted && answered && !isCorrect) {
-      negativeMarksDeducted += questionNegativeMarks;
+    if (!quiz) {
+      return res.status(404).json({
+        message: 'Quiz not found'
+      });
     }
 
-    return {
-      questionNumber: index + 1,
-      questionId: q._id,
-      question: q.text,
-      type: q.type,
-      marks: questionCorrectMarks,
-      negativeMarks: questionNegativeMarks,
-      marksAwarded,
-      isAnswered: answered,
-      isCorrect: submitted ? isCorrect : null,
+    const attempt = await Attempt.findOne({
+      _id: req.params.attemptId,
+      quiz: quiz._id
+    }).populate('participant', 'name email');
 
-      selectedOptions: q.options
-        .filter(o => selectedIds.includes(String(o._id)))
-        .map(o => o.text),
+    if (!attempt) {
+      return res.status(404).json({
+        message: 'Attempt not found'
+      });
+    }
 
-      options: q.options.map(o => ({
-        id: o._id,
-        text: o.text,
-        selected: selectedIds.includes(String(o._id)),
-        isCorrect: submitted ? o.isCorrect : null
-      })),
+    const submitted = attempt.status === 'submitted';
 
-      explanation: submitted ? q.explanation : null
-    };
-  });
+    const usesQuizLevelMarks =
+      quiz.correctMarks !== undefined &&
+      quiz.correctMarks !== null;
 
-  res.json({
-    participant: attempt.participant,
-    quizTitle: quiz.title,
-    status: attempt.status,
-    score: attempt.score,
-    totalMarks: attempt.totalMarks,
+    let negativeMarksDeducted = 0;
 
-    percentage: submitted && attempt.totalMarks
-      ? Math.round(attempt.score / attempt.totalMarks * 100)
-      : null,
+    const review = quiz.questions.map((q, index) => {
+      const response = attempt.responses.find(
+        r => String(r.questionId) === String(q._id)
+      );
 
-    correctCount: attempt.correctCount,
-    incorrectCount: attempt.incorrectCount,
-    unansweredCount: attempt.unansweredCount,
-    negativeMarksDeducted: submitted ? negativeMarksDeducted : null,
-    startedAt: attempt.startedAt,
-    submittedAt: attempt.submittedAt,
-    review
-  });
+      const selectedIds = (
+        response?.selectedOptionIds || []
+      ).map(String);
+
+      const correctIds = q.options
+        .filter(o => o.isCorrect)
+        .map(o => String(o._id));
+
+      const answered = selectedIds.length > 0;
+
+      const isCorrect =
+        answered &&
+        selectedIds.length === correctIds.length &&
+        selectedIds.every(id => correctIds.includes(id));
+
+      const questionCorrectMarks = usesQuizLevelMarks
+        ? quiz.correctMarks
+        : q.marks;
+
+      const questionNegativeMarks = usesQuizLevelMarks
+        ? quiz.negativeMarks
+        : q.negativeMarks;
+
+      const marksAwarded = !submitted
+        ? null
+        : !answered
+          ? 0
+          : isCorrect
+            ? questionCorrectMarks
+            : -questionNegativeMarks;
+
+      if (submitted && answered && !isCorrect) {
+        negativeMarksDeducted += questionNegativeMarks;
+      }
+
+      return {
+        questionNumber: index + 1,
+        questionId: q._id,
+        question: q.text,
+        type: q.type,
+        marks: questionCorrectMarks,
+        negativeMarks: questionNegativeMarks,
+        marksAwarded,
+        isAnswered: answered,
+        isCorrect: submitted ? isCorrect : null,
+
+        selectedOptions: q.options
+          .filter(o => selectedIds.includes(String(o._id)))
+          .map(o => o.text),
+
+        options: q.options.map(o => ({
+          id: o._id,
+          text: o.text,
+          selected: selectedIds.includes(String(o._id)),
+          isCorrect: submitted ? o.isCorrect : null
+        })),
+
+        explanation: submitted ? q.explanation : null
+      };
+    });
+
+    res.json({
+      participant: attempt.participant
+        ? {
+            _id: attempt.participant._id,
+            name: attempt.participant.name,
+            email: attempt.participant.email,
+            isGuest: false
+          }
+        : {
+            name: attempt.guestName,
+            email: attempt.guestEmail,
+            isGuest: true
+          },
+
+      quizTitle: quiz.title,
+      status: attempt.status,
+      score: attempt.score,
+      totalMarks: attempt.totalMarks,
+
+      percentage: submitted && attempt.totalMarks
+        ? Math.round(attempt.score / attempt.totalMarks * 100)
+        : null,
+
+      correctCount: attempt.correctCount,
+      incorrectCount: attempt.incorrectCount,
+      unansweredCount: attempt.unansweredCount,
+      negativeMarksDeducted: submitted
+        ? negativeMarksDeducted
+        : null,
+
+      startedAt: attempt.startedAt,
+      submittedAt: attempt.submittedAt,
+      review
+    });
+
+  } catch (error) {
+    console.error('Quiz attempt details error:', error);
+
+    res.status(500).json({
+      message: 'Failed to load participant details'
+    });
+  }
 }
+
 
 export async function publishQuiz(req, res) {
   const quiz = await Quiz.findOne({
@@ -488,67 +528,101 @@ export async function updateQuiz(req, res) {
   }
 }
 
+
 export async function analytics(req, res) {
-  const quiz = await Quiz.findOne({
-    _id: req.params.id,
-    creator: req.user._id
-  });
-
-  if (!quiz) {
-    return res.status(404).json({
-      message: 'Quiz not found'
+  try {
+    const quiz = await Quiz.findOne({
+      _id: req.params.id,
+      creator: req.user._id
     });
-  }
 
-  const attempts = await Attempt.find({
-    quiz: quiz._id,
-    status: 'submitted'
-  }).populate('participant', 'name email').lean();
-
-  const avg = attempts.length
-    ? attempts.reduce((s, a) => s + a.score, 0) / attempts.length
-    : 0;
-
-  const questions = quiz.questions.map(q => {
-    let correct = 0;
-    let answered = 0;
-
-    for (const a of attempts) {
-      const r = a.responses.find(
-        x => String(x.questionId) === String(q._id)
-      );
-
-      if (r?.selectedOptionIds?.length) {
-        answered++;
-        if (r.isCorrect) correct++;
-      }
+    if (!quiz) {
+      return res.status(404).json({
+        message: 'Quiz not found'
+      });
     }
 
-    return {
-      questionId: q._id,
-      text: q.text,
-      answered,
-      correct,
-      accuracy: answered
-        ? Math.round(correct / answered * 100)
-        : 0
-    };
-  });
+    const attempts = await Attempt.find({
+      quiz: quiz._id,
+      status: 'submitted'
+    })
+      .populate('participant', 'name email')
+      .lean();
 
-  res.json({
-    totalParticipants: attempts.length,
-    averageScore: Math.round(avg * 100) / 100,
-    highestScore: Math.max(0, ...attempts.map(a => a.score)),
+    const avg = attempts.length
+      ? attempts.reduce((sum, a) => sum + Number(a.score || 0), 0) /
+        attempts.length
+      : 0;
 
-    attempts: attempts.map(a => ({
-      attemptId: a._id,
-      participant: a.participant,
-      score: a.score,
-      totalMarks: a.totalMarks,
-      submittedAt: a.submittedAt,
-      status: a.status
-    })),
+    const questions = quiz.questions.map(q => {
+      let correct = 0;
+      let answered = 0;
 
-    questions
-  });
+      for (const a of attempts) {
+        const response = a.responses.find(
+          x => String(x.questionId) === String(q._id)
+        );
+
+        if (response?.selectedOptionIds?.length) {
+          answered++;
+
+          if (response.isCorrect) {
+            correct++;
+          }
+        }
+      }
+
+      return {
+        questionId: q._id,
+        text: q.text,
+        answered,
+        correct,
+        accuracy: answered
+          ? Math.round(correct / answered * 100)
+          : 0
+      };
+    });
+
+    res.json({
+      totalParticipants: attempts.length,
+
+      averageScore: Math.round(avg * 100) / 100,
+
+      highestScore: Math.max(
+        0,
+        ...attempts.map(a => Number(a.score || 0))
+      ),
+
+      attempts: attempts.map(a => ({
+        attemptId: a._id,
+
+        participant: a.participant
+          ? {
+              _id: a.participant._id,
+              name: a.participant.name,
+              email: a.participant.email,
+              isGuest: false
+            }
+          : {
+              name: a.guestName,
+              email: a.guestEmail,
+              isGuest: true
+            },
+
+        score: a.score,
+        totalMarks: a.totalMarks,
+        submittedAt: a.submittedAt,
+        status: a.status
+      })),
+
+      questions
+    });
+
+  } catch (error) {
+    console.error('Quiz analytics error:', error);
+
+    res.status(500).json({
+      message: 'Failed to load quiz analytics'
+    });
+  }
 }

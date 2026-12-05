@@ -1,6 +1,6 @@
 
 import { Router } from 'express';
-import { protect, allow } from '../middleware/auth.js';
+import { protect, optionalAuth, allow } from '../middleware/auth.js';
 
 import {
   createQuiz,
@@ -20,17 +20,17 @@ router.get('/my', protect, allow('creator'), myQuizzes);
 
 router.post('/', protect, allow('creator'), createQuiz);
 
-// Answerer fetches a published quiz using its join code
-router.get('/code/:code', protect, allow('answerer'), getQuiz);
+// Public quiz lookup works without login.
+// Private quiz access is checked inside getQuiz.
+router.get('/code/:code', optionalAuth, getQuiz);
 
-// Creator fetches the full quiz for editing
+// Creator routes
 router.get('/:id/edit', protect, allow('creator'), getCreatorQuiz);
 
 router.put('/:id', protect, allow('creator'), updateQuiz);
 
 router.post('/:id/publish', protect, allow('creator'), publishQuiz);
 
-// Activate or deactivate a published quiz
 router.patch('/:id/active', protect, allow('creator'), toggleQuizActive);
 
 router.get('/:id/analytics', protect, allow('creator'), analytics);

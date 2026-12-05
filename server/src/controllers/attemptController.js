@@ -1,7 +1,11 @@
 
+import mongoose from 'mongoose';
+import jwt from 'jsonwebtoken';
+
 import Quiz from '../models/Quiz.js';
 import Attempt from '../models/Attempt.js';
 import { safeQuiz } from '../utils.js';
+
 
 // Compare selected and correct options
 function sameSet(a, b) {
@@ -13,9 +17,8 @@ function sameSet(a, b) {
   return first.every((value, index) => value === second[index]);
 }
 
-// Get marks for a question.
-// New quizzes use quiz-level marks.
-// Older quizzes fall back to question-level marks.
+
+// Get marks for a question
 function getCorrectMarks(quiz, question) {
   return Number(
     quiz.correctMarks ?? question.marks ?? 0
@@ -30,13 +33,13 @@ function getNegativeMarks(quiz, question) {
   );
 }
 
+
 // Calculate total marks
 function calculateTotalMarks(quiz) {
   if (quiz.correctMarks != null) {
     return quiz.questions.length * Number(quiz.correctMarks);
   }
 
-  // Legacy quizzes
   return quiz.questions.reduce(
     (sum, question) => sum + Number(question.marks || 0),
     0
@@ -44,14 +47,86 @@ function calculateTotalMarks(quiz) {
 }
 
 
-// Start or resume an attempt
+// Generate a secure guest attempt token
+function generateGuestToken(attempt) {
+  return jwt.sign(
+    {
+      type: 'guest_attempt',
+      attemptId: String(attempt._id)
+    },
+    process.env.JWT_SECRET,
+    { expiresIn: '7d' }
+  );
+}
 
+
+// Verify guest attempt token
+function verifyGuestToken(req) {
+  try {
+    const token = req.headers['x-guest-token'];
+
+    if (!token) return null;
+
+    const decoded = jwt.verify(
+      token,
+      process.env.JWT_SECRET
+    );
+
+    if (decoded.type !== 'guest_attempt') {
+      return null;
+    }
+
+    return decoded;
+  } catch {
+    return null;
+  }
+}
+
+
+// Find an attempt belonging to the logged-in user
+// or the guest holding its secure token
+async function findParticipantAttempt(req, attemptId, status) {
+  if (!mongoose.isValidObjectId(attemptId)) {
+    return null;
+  }
+
+  if (req.user) {
+    return Attempt.findOne({
+      _id: attemptId,
+      participant: req.user._id,
+      status
+    });
+  }
+
+  const decoded = verifyGuestToken(req);
+
+  if (
+    !decoded ||
+    decoded.attemptId !== String(attemptId)
+  ) {
+    return null;
+  }
+
+  return Attempt.findOne({
+    _id: attemptId,
+    participant: null,
+    status
+  });
+}
+
+
+// Start or resume an attempt
 export async function startAttempt(req, res) {
   try {
     const quiz = await Quiz.findOne({
-      code: req.body.code,
-      status: 'published'
-    });
+  code: String(req.body.code || '').trim().toUpperCase(),
+  status: 'published'
+});
+    if (req.user && req.user.role !== 'answerer') {
+  return res.status(403).json({
+    message: 'Only answerers can participate in quizzes.'
+  });
+}
 
     if (!quiz) {
       return res.status(404).json({
@@ -59,56 +134,164 @@ export async function startAttempt(req, res) {
       });
     }
 
-    if (quiz.access === 'private') {
-      return res.status(403).json({
-        message: 'This quiz is private; invitation support is not enabled in this MVP'
+    let attempt;
+    let guestAttemptToken = null;
+
+    // Private quizzes require login
+    if (quiz.access === 'private' && !req.user) {
+      return res.status(401).json({
+        message: 'Please log in to join this private quiz.'
       });
     }
 
-    // Check for an existing attempt first.
-    // Participants can resume an attempt even if the quiz is inactive.
-    let attempt = await Attempt.findOne({
-      quiz: quiz._id,
-      participant: req.user._id,
-      status: 'in_progress'
-    });
+    // Registered participant
+    if (req.user) {
+      attempt = await Attempt.findOne({
+        quiz: quiz._id,
+        participant: req.user._id,
+        status: 'in_progress'
+      });
 
-    if (!attempt) {
-      // Prevent new attempts on inactive quizzes
-      if (quiz.isActive === false) {
+      if (!attempt) {
+        if (quiz.isActive === false) {
+          return res.status(403).json({
+            message: 'This quiz is currently inactive.'
+          });
+        }
+
+        const count = await Attempt.countDocuments({
+          quiz: quiz._id,
+          participant: req.user._id,
+          status: 'submitted'
+        });
+
+        if (count >= quiz.maxAttempts) {
+          return res.status(409).json({
+            message: 'You have used all allowed attempts'
+          });
+        }
+
+        attempt = await Attempt.create({
+          quiz: quiz._id,
+          participant: req.user._id,
+          totalMarks: calculateTotalMarks(quiz)
+        });
+      }
+    }
+
+    // Guest participant
+    else {
+      if (quiz.access !== 'public') {
         return res.status(403).json({
-          message: 'This quiz is currently inactive.'
+          message: 'Only registered users can join private quizzes.'
         });
       }
 
-      // Only submitted attempts count towards the limit
-      const count = await Attempt.countDocuments({
-        quiz: quiz._id,
-        participant: req.user._id,
-        status: 'submitted'
-      });
+      const guestName = String(
+        req.body.guestName || ''
+      ).trim();
 
-      if (count >= quiz.maxAttempts) {
-        return res.status(409).json({
-          message: 'You have used all allowed attempts'
+      const guestEmail = String(
+        req.body.guestEmail || ''
+      ).trim().toLowerCase();
+
+      if (!guestName || !guestEmail) {
+        return res.status(400).json({
+          message: 'Please provide your name and email address.'
         });
       }
 
-      const totalMarks = calculateTotalMarks(quiz);
+      if (guestName.length > 100) {
+        return res.status(400).json({
+          message: 'Name cannot exceed 100 characters.'
+        });
+      }
 
-      attempt = await Attempt.create({
-        quiz: quiz._id,
-        participant: req.user._id,
-        totalMarks
-      });
+      if (
+        guestEmail.length > 254 ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail)
+      ) {
+        return res.status(400).json({
+          message: 'Please provide a valid email address.'
+        });
+      }
+
+      // Resume an existing attempt using its secure token
+      const decoded = verifyGuestToken(req);
+
+      if (decoded) {
+        attempt = await Attempt.findOne({
+          _id: decoded.attemptId,
+          quiz: quiz._id,
+          participant: null,
+          guestEmail,
+          status: 'in_progress'
+        });
+
+        if (!attempt) {
+          return res.status(401).json({
+            message: 'Invalid guest attempt session.'
+          });
+        }
+
+        guestAttemptToken = req.headers['x-guest-token'];
+      }
+
+      // No token: check whether an attempt already exists
+      else {
+        const existingAttempt = await Attempt.findOne({
+          quiz: quiz._id,
+          participant: null,
+          guestEmail,
+          status: 'in_progress'
+        });
+
+        if (existingAttempt) {
+          return res.status(409).json({
+            message: 'An attempt with this email is already in progress. Please resume it using your original browser session.'
+          });
+        }
+
+        if (quiz.isActive === false) {
+          return res.status(403).json({
+            message: 'This quiz is currently inactive.'
+          });
+        }
+
+        const count = await Attempt.countDocuments({
+          quiz: quiz._id,
+          participant: null,
+          guestEmail,
+          status: 'submitted'
+        });
+
+        if (count >= quiz.maxAttempts) {
+          return res.status(409).json({
+            message: 'You have used all allowed attempts.'
+          });
+        }
+
+        attempt = await Attempt.create({
+          quiz: quiz._id,
+          participant: null,
+          guestName,
+          guestEmail,
+          totalMarks: calculateTotalMarks(quiz)
+        });
+
+        guestAttemptToken = generateGuestToken(attempt);
+      }
     }
 
     res.json({
       attempt,
-      quiz: safeQuiz(quiz)
+      quiz: safeQuiz(quiz),
+      ...(guestAttemptToken && { guestAttemptToken })
     });
 
   } catch (error) {
+    console.error('Start attempt error:', error);
+
     res.status(500).json({
       message: error.message
     });
@@ -116,19 +299,18 @@ export async function startAttempt(req, res) {
 }
 
 
-
 // Save an answer
 export async function saveResponse(req, res) {
   try {
-    const attempt = await Attempt.findOne({
-      _id: req.params.id,
-      participant: req.user._id,
-      status: 'in_progress'
-    });
+    const attempt = await findParticipantAttempt(
+      req,
+      req.params.id,
+      'in_progress'
+    );
 
     if (!attempt) {
       return res.status(404).json({
-        message: 'Active attempt not found'
+        message: 'Active attempt not found or invalid session.'
       });
     }
 
@@ -150,7 +332,9 @@ export async function saveResponse(req, res) {
       });
     }
 
-    const question = quiz.questions.id(req.params.questionId);
+    const question = quiz.questions.id(
+      req.params.questionId
+    );
 
     if (!question) {
       return res.status(404).json({
@@ -168,7 +352,6 @@ export async function saveResponse(req, res) {
       });
     }
 
-    // Single-answer questions cannot have multiple selections
     if (question.type !== 'multiple' && ids.length > 1) {
       return res.status(400).json({
         message: 'Select only one option'
@@ -197,6 +380,8 @@ export async function saveResponse(req, res) {
     });
 
   } catch (error) {
+    console.error('Save response error:', error);
+
     res.status(500).json({
       message: error.message
     });
@@ -207,15 +392,15 @@ export async function saveResponse(req, res) {
 // Submit attempt and calculate marks
 export async function submitAttempt(req, res) {
   try {
-    const attempt = await Attempt.findOne({
-      _id: req.params.id,
-      participant: req.user._id,
-      status: 'in_progress'
-    });
+    const attempt = await findParticipantAttempt(
+      req,
+      req.params.id,
+      'in_progress'
+    );
 
     if (!attempt) {
       return res.status(404).json({
-        message: 'Active attempt not found or already submitted'
+        message: 'Active attempt not found or already submitted.'
       });
     }
 
@@ -241,7 +426,6 @@ export async function submitAttempt(req, res) {
         r => String(r.questionId) === String(question._id)
       );
 
-      // Create a response for unanswered questions too
       if (!response) {
         attempt.responses.push({
           questionId: question._id,
@@ -295,7 +479,6 @@ export async function submitAttempt(req, res) {
       response.marksDeducted = marksDeducted;
     }
 
-    // Store the final result
     attempt.score = Math.round(score * 100) / 100;
     attempt.totalMarks = totalMarks;
 
@@ -323,6 +506,8 @@ export async function submitAttempt(req, res) {
     });
 
   } catch (error) {
+    console.error('Submit attempt error:', error);
+
     res.status(500).json({
       message: error.message
     });
@@ -349,7 +534,6 @@ async function buildResult(attempt, quiz) {
     const correctMarks = getCorrectMarks(quiz, question);
     const negativeMarks = getNegativeMarks(quiz, question);
 
-    // Use saved marks first to preserve submitted results
     const marksAwarded = Number(
       response?.marksAwarded ??
       (isCorrect ? correctMarks : 0)
@@ -426,15 +610,15 @@ async function buildResult(attempt, quiz) {
 // Get result
 export async function getResult(req, res) {
   try {
-    const attempt = await Attempt.findOne({
-      _id: req.params.id,
-      participant: req.user._id,
-      status: 'submitted'
-    });
+    const attempt = await findParticipantAttempt(
+      req,
+      req.params.id,
+      'submitted'
+    );
 
     if (!attempt) {
       return res.status(404).json({
-        message: 'Result not found'
+        message: 'Result not found or invalid session.'
       });
     }
 
@@ -457,6 +641,8 @@ export async function getResult(req, res) {
     });
 
   } catch (error) {
+    console.error('Get result error:', error);
+
     res.status(500).json({
       message: error.message
     });
@@ -464,7 +650,7 @@ export async function getResult(req, res) {
 }
 
 
-// Get participant's attempts
+// Get registered participant's attempts
 export async function myAttempts(req, res) {
   try {
     const attempts = await Attempt.find({
@@ -478,6 +664,8 @@ export async function myAttempts(req, res) {
     });
 
   } catch (error) {
+    console.error('My attempts error:', error);
+
     res.status(500).json({
       message: error.message
     });

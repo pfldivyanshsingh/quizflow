@@ -42,11 +42,26 @@ const attemptSchema = new mongoose.Schema({
     index: true
   },
 
+  // Registered participant (null for guests)
   participant: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',
-    required: true,
+    default: null,
     index: true
+  },
+
+  // Guest participant details
+  guestName: {
+    type: String,
+    trim: true,
+    default: null
+  },
+
+  guestEmail: {
+    type: String,
+    trim: true,
+    lowercase: true,
+    default: null
   },
 
   responses: {
@@ -103,9 +118,31 @@ const attemptSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 
+// Every attempt must belong to either a registered user or a guest.
+attemptSchema.pre('validate', function () {
+  const hasParticipant = Boolean(this.participant);
+  const hasGuest = Boolean(this.guestName && this.guestEmail);
+
+  if (hasParticipant === hasGuest) {
+    this.invalidate(
+      'participant',
+      'Attempt must belong to either a registered user or a guest.'
+    );
+  }
+});
+
+
+// Registered participant attempt lookup
 attemptSchema.index({
   quiz: 1,
   participant: 1,
+  status: 1
+});
+
+// Guest participant attempt lookup
+attemptSchema.index({
+  quiz: 1,
+  guestEmail: 1,
   status: 1
 });
 

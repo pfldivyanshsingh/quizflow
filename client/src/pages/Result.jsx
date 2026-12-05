@@ -9,22 +9,92 @@ export default function Result() {
 
   const [result, setResult] = useState(state?.result || null);
   const [error, setError] = useState('');
+  const [pending, setPending] = useState(false);
+
+  const guestToken =
+    state?.guestToken ||
+    sessionStorage.getItem(`guestAttemptToken:${id}`);
 
   useEffect(() => {
-    if (!result) {
-      api.get(`/attempts/${id}/result`)
-        .then(r => setResult(r.data.result))
-        .catch(e => setError(e.message));
-    }
-  }, [id, result]);
+    if (result) return;
 
-  if (error) return <p className="error">{error}</p>;
+    let cancelled = false;
+
+    const config = guestToken
+      ? { headers: { 'x-guest-token': guestToken } }
+      : {};
+
+    async function fetchResult() {
+      try {
+        const response = await api.get(
+          `/attempts/${id}/result`,
+          config
+        );
+
+        if (!cancelled) {
+          setResult(response.data.result);
+          setPending(false);
+        }
+      } catch (e) {
+        if (cancelled) return;
+
+        const message = e.message.toLowerCase();
+
+        if (
+          message.includes('not been released') ||
+          message.includes('not released') ||
+          message.includes('manual')
+        ) {
+          setPending(true);
+        } else {
+          setError(e.message);
+        }
+      }
+    }
+
+    fetchResult();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [id, guestToken, result]);
+
+  if (pending) {
+    return (
+      <section className="card result-hero">
+        <p className="eyebrow">QUIZ SUBMITTED</p>
+        <h1>Results are pending</h1>
+        <p className="muted">
+          Your answers have been submitted successfully.
+          The quiz creator has not released the results yet.
+        </p>
+
+        <Link className="primary inline" to="/">
+          Back to homepage
+        </Link>
+      </section>
+    );
+  }
+
+  if (error) {
+    return (
+      <section className="card">
+        <p className="error">{error}</p>
+        <Link className="primary inline" to="/">
+          Back to homepage
+        </Link>
+      </section>
+    );
+  }
+
   if (!result) return <p>Loading result...</p>;
 
   const totalDeducted = Number(result.negativeMarksDeducted || 0);
 
   const formatMarks = value =>
     Number(value || 0).toFixed(2).replace(/\.?0+$/, '');
+
+  const isGuest = Boolean(guestToken);
 
   return (
     <>
@@ -76,15 +146,10 @@ export default function Result() {
 
       {result.review?.map((q, i) => (
         <article className="card review" key={q.questionId || i}>
-
           <div className="row between">
             <strong>Question {i + 1}</strong>
 
-            <span
-              className={`status ${
-                q.isCorrect ? 'published' : 'draft'
-              }`}
-            >
+            <span className={`status ${q.isCorrect ? 'published' : 'draft'}`}>
               {q.isCorrect
                 ? 'Correct'
                 : q.selected
@@ -108,7 +173,6 @@ export default function Result() {
                 key={o.id}
               >
                 {o.text}
-
                 {o.isCorrect && ' · Correct answer'}
                 {o.selected && !o.isCorrect && ' · Your answer'}
               </div>
@@ -123,9 +187,7 @@ export default function Result() {
           <div className="question-marks">
             <div className="row between">
               <span>Marks awarded</span>
-              <strong>
-                {formatMarks(q.marksAwarded)}
-              </strong>
+              <strong>{formatMarks(q.marksAwarded)}</strong>
             </div>
 
             <div className="row between">
@@ -145,13 +207,18 @@ export default function Result() {
               </strong>
             </div>
           </div>
-
         </article>
       ))}
 
-      <Link className="primary inline" to="/answerer" >
-        Back to dashboard
-      </Link>
+      {isGuest ? (
+        <Link className="primary inline" to="/">
+          Back to homepage
+        </Link>
+      ) : (
+        <Link className="primary inline" to="/answerer">
+          Back to dashboard
+        </Link>
+      )}
     </>
   );
 }

@@ -8,8 +8,21 @@ export default function Attempt() {
   const { state } = useLocation();
   const nav = useNavigate();
 
-  const [quiz, setQuiz] = useState(state?.quiz);
-  const [attempt, setAttempt] = useState(state?.attempt);
+  const storageKey = `quizflow_attempt:${id}`;
+  const tokenKey = `guestAttemptToken:${id}`;
+
+let savedAttempt = null;
+
+try {
+  const savedData = sessionStorage.getItem(storageKey);
+  savedAttempt = savedData ? JSON.parse(savedData) : null;
+} catch {
+  sessionStorage.removeItem(storageKey);
+}
+
+  const [quiz, setQuiz] = useState(state?.quiz || savedAttempt?.quiz);
+  const [attempt, setAttempt] = useState(state?.attempt || savedAttempt?.attempt);
+
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState({});
   const [error, setError] = useState('');
@@ -19,14 +32,23 @@ export default function Attempt() {
 
   const submittedRef = useRef(false);
 
-  // Initialize attempt and timer
+  const guestToken = sessionStorage.getItem(tokenKey);
+
+  const requestConfig = guestToken
+    ? { headers: { 'x-guest-token': guestToken } }
+    : {};
+
   useEffect(() => {
     if (!quiz || !attempt) {
-      setError(
-        'Attempt details are missing. Return to the dashboard and join again.'
-      );
+      setError('Attempt details are missing. Please return to the homepage and join again.');
       return;
     }
+
+    // Save attempt details for page refresh
+    sessionStorage.setItem(
+      storageKey,
+      JSON.stringify({ quiz, attempt })
+    );
 
     const initial = {};
 
@@ -62,7 +84,7 @@ export default function Attempt() {
     return () => clearInterval(timer);
   }, [timerReady, attempt, quiz]);
 
-  // Automatically submit only when timer expires
+  // Automatically submit when timer expires
   useEffect(() => {
     if (
       !timerReady ||
@@ -99,14 +121,11 @@ export default function Attempt() {
     try {
       await api.put(
         `/attempts/${id}/responses/${q._id}`,
-        {
-          selectedOptionIds: next
-        }
+        { selectedOptionIds: next },
+        requestConfig
       );
     } catch (e) {
-      setError(
-        `${e.message}. Your latest answer may not have saved.`
-      );
+      setError(`${e.message}. Your latest answer may not have saved.`);
     }
   }
 
@@ -118,11 +137,16 @@ export default function Attempt() {
     setBusy(true);
 
     try {
-      const r = await api.post(`/attempts/${id}/submit`);
+      const r = await api.post(
+        `/attempts/${id}/submit`,
+        {},
+        requestConfig
+      );
 
       nav(`/result/${id}`, {
         state: {
-          result: r.data.result
+          result: r.data.result,
+          guestToken
         }
       });
     } catch (e) {
@@ -132,8 +156,12 @@ export default function Attempt() {
     }
   }
 
-  if (!quiz) {
-    return <p className="error">{error}</p>;
+  if (!quiz || !attempt) {
+    return (
+      <div className="narrow">
+        <p className="error">{error || 'Attempt details are missing.'}</p>
+      </div>
+    );
   }
 
   if (!quiz.questions || quiz.questions.length === 0) {
@@ -172,7 +200,7 @@ export default function Attempt() {
         </div>
 
         <p className="eyebrow">
-          QUESTION {index + 1} OF {quiz.questions.length} · {q.marks} MARKS
+          QUESTION {index + 1} OF {quiz.questions.length} · {quiz.correctMarks ?? q.marks ?? '—'} MARKS
         </p>
 
         <h2>{q.text}</h2>
@@ -246,17 +274,17 @@ export default function Attempt() {
         <div className="number-grid">
           {quiz.questions.map((item, i) => (
             <button
-  key={item._id}
-  className={`question-number ${
-    (answers[item._id] || []).length > 0
-      ? 'question-answered'
-      : 'question-unanswered'
-  } ${i === index ? 'current' : ''}`}
-  disabled={busy}
-  onClick={() => setIndex(i)}
->
-  {i + 1}
-</button>
+              key={item._id}
+              className={`question-number ${
+                (answers[item._id] || []).length > 0
+                  ? 'question-answered'
+                  : 'question-unanswered'
+              } ${i === index ? 'current' : ''}`}
+              disabled={busy}
+              onClick={() => setIndex(i)}
+            >
+              {i + 1}
+            </button>
           ))}
         </div>
 
