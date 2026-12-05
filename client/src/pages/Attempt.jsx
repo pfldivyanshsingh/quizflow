@@ -246,17 +246,17 @@ export default function Attempt() {
         <div className="number-grid">
           {quiz.questions.map((item, i) => (
             <button
-              key={item._id}
-              className={`${
-                i === index ? 'active' : ''
-              } ${
-                (answers[item._id] || []).length ? 'done' : ''
-              }`}
-              disabled={busy}
-              onClick={() => setIndex(i)}
-            >
-              {i + 1}
-            </button>
+  key={item._id}
+  className={`question-number ${
+    (answers[item._id] || []).length > 0
+      ? 'question-answered'
+      : 'question-unanswered'
+  } ${i === index ? 'current' : ''}`}
+  disabled={busy}
+  onClick={() => setIndex(i)}
+>
+  {i + 1}
+</button>
           ))}
         </div>
 

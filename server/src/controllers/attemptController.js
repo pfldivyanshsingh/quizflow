@@ -13,6 +13,37 @@ function sameSet(a, b) {
   return first.every((value, index) => value === second[index]);
 }
 
+// Get marks for a question.
+// New quizzes use quiz-level marks.
+// Older quizzes fall back to question-level marks.
+function getCorrectMarks(quiz, question) {
+  return Number(
+    quiz.correctMarks ?? question.marks ?? 0
+  );
+}
+
+function getNegativeMarks(quiz, question) {
+  return Number(
+    quiz.correctMarks != null
+      ? quiz.negativeMarks ?? 0
+      : question.negativeMarks ?? 0
+  );
+}
+
+// Calculate total marks
+function calculateTotalMarks(quiz) {
+  if (quiz.correctMarks != null) {
+    return quiz.questions.length * Number(quiz.correctMarks);
+  }
+
+  // Legacy quizzes
+  return quiz.questions.reduce(
+    (sum, question) => sum + Number(question.marks || 0),
+    0
+  );
+}
+
+
 // Start or resume an attempt
 export async function startAttempt(req, res) {
   try {
@@ -22,7 +53,9 @@ export async function startAttempt(req, res) {
     });
 
     if (!quiz) {
-      return res.status(404).json({ message: 'Quiz not found' });
+      return res.status(404).json({
+        message: 'Quiz not found'
+      });
     }
 
     if (quiz.access === 'private') {
@@ -52,10 +85,7 @@ export async function startAttempt(req, res) {
         });
       }
 
-      const totalMarks = quiz.questions.reduce(
-        (sum, question) => sum + Number(question.marks || 0),
-        0
-      );
+      const totalMarks = calculateTotalMarks(quiz);
 
       attempt = await Attempt.create({
         quiz: quiz._id,
@@ -70,7 +100,9 @@ export async function startAttempt(req, res) {
     });
 
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    res.status(500).json({
+      message: error.message
+    });
   }
 }
 
@@ -93,7 +125,9 @@ export async function saveResponse(req, res) {
     const quiz = await Quiz.findById(attempt.quiz);
 
     if (!quiz) {
-      return res.status(404).json({ message: 'Quiz not found' });
+      return res.status(404).json({
+        message: 'Quiz not found'
+      });
     }
 
     const deadline =
@@ -148,10 +182,14 @@ export async function saveResponse(req, res) {
 
     await attempt.save();
 
-    res.json({ message: 'Response saved' });
+    res.json({
+      message: 'Response saved'
+    });
 
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    res.status(500).json({
+      message: error.message
+    });
   }
 }
 
@@ -174,7 +212,9 @@ export async function submitAttempt(req, res) {
     const quiz = await Quiz.findById(attempt.quiz);
 
     if (!quiz) {
-      return res.status(404).json({ message: 'Quiz not found' });
+      return res.status(404).json({
+        message: 'Quiz not found'
+      });
     }
 
     let score = 0;
@@ -184,10 +224,7 @@ export async function submitAttempt(req, res) {
     let incorrectCount = 0;
     let unansweredCount = 0;
 
-    const totalMarks = quiz.questions.reduce(
-      (sum, question) => sum + Number(question.marks || 0),
-      0
-    );
+    const totalMarks = calculateTotalMarks(quiz);
 
     for (const question of quiz.questions) {
       let response = attempt.responses.find(
@@ -224,14 +261,12 @@ export async function submitAttempt(req, res) {
 
       if (!isAnswered) {
         unansweredCount++;
-
         response.isCorrect = null;
 
       } else if (isCorrect) {
         correctCount++;
 
-        marksAwarded = Number(question.marks || 0);
-
+        marksAwarded = getCorrectMarks(quiz, question);
         score += marksAwarded;
 
         response.isCorrect = true;
@@ -239,8 +274,7 @@ export async function submitAttempt(req, res) {
       } else {
         incorrectCount++;
 
-        marksDeducted = Number(question.negativeMarks || 0);
-
+        marksDeducted = getNegativeMarks(quiz, question);
         score -= marksDeducted;
         negativeMarksDeducted += marksDeducted;
 
@@ -253,7 +287,6 @@ export async function submitAttempt(req, res) {
 
     // Store the final result
     attempt.score = Math.round(score * 100) / 100;
-
     attempt.totalMarks = totalMarks;
 
     attempt.negativeMarksDeducted =
@@ -280,7 +313,9 @@ export async function submitAttempt(req, res) {
     });
 
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    res.status(500).json({
+      message: error.message
+    });
   }
 }
 
@@ -289,7 +324,7 @@ export async function submitAttempt(req, res) {
 async function buildResult(attempt, quiz) {
   let calculatedDeduction = 0;
 
-  const review = quiz.questions.map((question, index) => {
+  const review = quiz.questions.map(question => {
     const response = attempt.responses.find(
       r => String(r.questionId) === String(question._id)
     );
@@ -299,18 +334,20 @@ async function buildResult(attempt, quiz) {
     ).map(String);
 
     const isAnswered = selectedIds.length > 0;
+    const isCorrect = response?.isCorrect === true;
 
-    const isCorrect = Boolean(response?.isCorrect);
+    const correctMarks = getCorrectMarks(quiz, question);
+    const negativeMarks = getNegativeMarks(quiz, question);
 
-    // Fallback for older attempts created before the new schema
+    // Use saved marks first to preserve submitted results
     const marksAwarded = Number(
       response?.marksAwarded ??
-      (isCorrect ? question.marks : 0)
+      (isCorrect ? correctMarks : 0)
     );
 
     const marksDeducted = Number(
       response?.marksDeducted ??
-      (isAnswered && !isCorrect ? question.negativeMarks : 0)
+      (isAnswered && !isCorrect ? negativeMarks : 0)
     );
 
     calculatedDeduction += marksDeducted;
@@ -331,8 +368,8 @@ async function buildResult(attempt, quiz) {
       isCorrect,
       selected: isAnswered,
 
-      marks: question.marks,
-      negativeMarks: question.negativeMarks,
+      marks: correctMarks,
+      negativeMarks,
 
       marksAwarded,
       marksDeducted,
@@ -342,11 +379,7 @@ async function buildResult(attempt, quiz) {
   });
 
   const totalMarks = Number(
-    attempt.totalMarks ??
-    quiz.questions.reduce(
-      (sum, question) => sum + Number(question.marks || 0),
-      0
-    )
+    attempt.totalMarks ?? calculateTotalMarks(quiz)
   );
 
   const negativeMarksDeducted = Number(
@@ -358,6 +391,9 @@ async function buildResult(attempt, quiz) {
   return {
     attemptId: attempt._id,
     quizTitle: quiz.title,
+
+    correctMarks: quiz.correctMarks ?? null,
+    negativeMarks: quiz.negativeMarks ?? null,
 
     score,
     totalMarks,
@@ -411,7 +447,9 @@ export async function getResult(req, res) {
     });
 
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    res.status(500).json({
+      message: error.message
+    });
   }
 }
 
@@ -425,9 +463,13 @@ export async function myAttempts(req, res) {
       .populate('quiz', 'title code')
       .sort({ createdAt: -1 });
 
-    res.json({ attempts });
+    res.json({
+      attempts
+    });
 
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    res.status(500).json({
+      message: error.message
+    });
   }
 }

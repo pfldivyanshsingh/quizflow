@@ -1,4 +1,4 @@
-
+import * as XLSX from 'xlsx';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../services/api';
@@ -6,8 +6,6 @@ import api from '../services/api';
 const blankQ = () => ({
   text: '',
   type: 'single',
-  marks: 1,
-  negativeMarks: 0,
   explanation: '',
   options: [
     { text: '', isCorrect: true },
@@ -24,12 +22,15 @@ const blankForm = () => ({
   access: 'public',
   maxAttempts: 1,
   resultsMode: 'immediate',
+  correctMarks: '',
+  negativeMarks: '',
   questions: [blankQ()]
 });
 
 export default function Creator() {
   const [quizzes, setQuizzes] = useState([]);
   const [error, setError] = useState('');
+  const [importPreview, setImportPreview] = useState([]);
   const [show, setShow] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -59,7 +60,7 @@ export default function Creator() {
     setError('');
 
     try {
-        const res = await api.get(`/quizzes/${id}/edit`);
+      const res = await api.get(`/quizzes/${id}/edit`);
       const quiz = res.data.quiz || res.data;
 
       setEditingId(id);
@@ -72,12 +73,13 @@ export default function Creator() {
         maxAttempts: quiz.maxAttempts || 1,
         resultsMode: quiz.resultsMode || 'immediate',
 
+        correctMarks: quiz.correctMarks ?? '',
+        negativeMarks: quiz.negativeMarks ?? '',
+
         questions: (quiz.questions || []).map(q => ({
           _id: q._id,
           text: q.text || '',
           type: q.type || 'single',
-          marks: q.marks ?? 1,
-          negativeMarks: q.negativeMarks ?? 0,
           explanation: q.explanation || '',
 
           options: (q.options || []).map(o => ({
@@ -165,6 +167,24 @@ export default function Creator() {
     e.preventDefault();
     setError('');
 
+    if (
+      form.correctMarks === '' ||
+      !Number.isFinite(Number(form.correctMarks)) ||
+      Number(form.correctMarks) <= 0
+    ) {
+      setError('Enter valid marks for each correct answer. Marks must be greater than zero.');
+      return;
+    }
+
+    if (
+      form.negativeMarks === '' ||
+      !Number.isFinite(Number(form.negativeMarks)) ||
+      Number(form.negativeMarks) < 0
+    ) {
+      setError('Enter valid negative marks. You can enter 0 if there is no negative marking.');
+      return;
+    }
+
     if (!form.questions.length) {
       setError('Add at least one question.');
       return;
@@ -178,25 +198,46 @@ export default function Creator() {
         return;
       }
 
+      if (q.options.some(o => !o.text.trim())) {
+        setError(`Fill in all options for question ${i + 1}.`);
+        return;
+      }
+
       if (!q.options.some(o => o.isCorrect)) {
         setError(`Select at least one correct answer for question ${i + 1}.`);
         return;
       }
 
-      if (q.type !== 'multiple' &&
-          q.options.filter(o => o.isCorrect).length !== 1) {
+      if (
+        q.type !== 'multiple' &&
+        q.options.filter(o => o.isCorrect).length !== 1
+      ) {
         setError(`Question ${i + 1} must have exactly one correct answer.`);
         return;
       }
     }
 
+    const payload = {
+      ...form,
+      correctMarks: Number(form.correctMarks),
+      negativeMarks: Number(form.negativeMarks),
+      durationMinutes: Number(form.durationMinutes),
+      maxAttempts: Number(form.maxAttempts),
+      questions: form.questions.map(q => ({
+        ...q,
+        options: q.options.map(o => ({
+          ...o
+        }))
+      }))
+    };
+
     setSaving(true);
 
     try {
       if (editingId) {
-        await api.put(`/quizzes/${editingId}`, form);
+        await api.put(`/quizzes/${editingId}`, payload);
       } else {
-        await api.post('/quizzes', form);
+        await api.post('/quizzes', payload);
       }
 
       setShow(false);
@@ -211,6 +252,176 @@ export default function Creator() {
       setSaving(false);
     }
   }
+
+function handleExcelUpload(e) {
+  const file = e.target.files?.[0];
+  if (!file) return;
+
+  setError('');
+  setImportPreview([]);
+
+  const reader = new FileReader();
+
+  reader.onload = event => {
+    try {
+      const workbook = XLSX.read(event.target.result, { type: 'array' });
+      const sheet = workbook.Sheets[workbook.SheetNames[0]];
+
+      const rows = XLSX.utils.sheet_to_json(sheet, {
+        defval: '',
+        raw: false
+      });
+
+      if (!rows.length) {
+        setError('The Excel file has no question rows.');
+        return;
+      }
+
+      const requiredHeaders = [
+        'Question', 'Type', 'Option A', 'Option B',
+        'Option C', 'Option D', 'Correct Answer', 'Explanation'
+      ];
+
+      const headers = Object.keys(rows[0]);
+      const missing = requiredHeaders.filter(h => !headers.includes(h));
+
+      if (missing.length) {
+        setError(`Missing Excel columns: ${missing.join(', ')}`);
+        return;
+      }
+
+      const existingQuestions = new Set(
+        form.questions.map(q => q.text.trim().toLowerCase()).filter(Boolean)
+      );
+
+      const importedQuestions = new Set();
+
+      const preview = rows.map((row, index) => {
+        const text = String(row.Question || '').trim();
+        const type = String(row.Type || '').trim().toLowerCase();
+        const explanation = String(row.Explanation || '').trim();
+
+        const optionValues = [
+          row['Option A'], row['Option B'],
+          row['Option C'], row['Option D']
+        ].map(value => String(value || '').trim());
+
+        const answer = String(row['Correct Answer'] || '')
+          .trim()
+          .toUpperCase();
+
+        const letters = answer
+          .split(',')
+          .map(value => value.trim())
+          .filter(Boolean);
+
+        let reason = '';
+
+        if (!text) reason = 'Question text is required.';
+        else if (!['single', 'multiple', 'true_false'].includes(type)) {
+          reason = 'Invalid type. Use single, multiple, or true_false.';
+        } else if (existingQuestions.has(text.toLowerCase()) ||
+                   importedQuestions.has(text.toLowerCase())) {
+          reason = 'Duplicate question.';
+        }
+
+        const usedOptions = optionValues
+          .map((value, i) => ({ text: value, letter: String.fromCharCode(65 + i) }))
+          .filter(option => option.text);
+
+        if (!reason && usedOptions.length < 2) {
+          reason = 'At least two options are required.';
+        }
+
+        if (!reason && optionValues.some((value, i) =>
+          value && optionValues.slice(0, i).some(v => !v)
+        )) {
+          reason = 'Options must be filled in order without gaps.';
+        }
+
+        if (!reason && type === 'true_false' &&
+            (optionValues[0].toLowerCase() !== 'true' ||
+             optionValues[1].toLowerCase() !== 'false' ||
+             optionValues[2] || optionValues[3])) {
+          reason = 'True/False questions must use Option A = True and Option B = False.';
+        }
+
+        if (!reason && (!letters.length ||
+            letters.some(letter => !['A', 'B', 'C', 'D'].includes(letter)) ||
+            new Set(letters).size !== letters.length)) {
+          reason = 'Correct Answer must contain valid option letters, e.g. A or A,C.';
+        }
+
+        if (!reason && letters.some(letter =>
+          !usedOptions.some(option => option.letter === letter)
+        )) {
+          reason = 'Correct Answer refers to an empty option.';
+        }
+
+        if (!reason && type === 'single' && letters.length !== 1) {
+          reason = 'Single questions must have exactly one correct answer.';
+        }
+
+        if (!reason && type === 'true_false' &&
+            (letters.length !== 1 || !['A', 'B'].includes(letters[0]))) {
+          reason = 'True/False questions must have A or B as the correct answer.';
+        }
+
+        if (!reason) {
+          importedQuestions.add(text.toLowerCase());
+
+          return {
+            row: index + 2,
+            valid: true,
+            question: {
+              text,
+              type,
+              explanation,
+              options: usedOptions.map(option => ({
+                text: option.text,
+                isCorrect: letters.includes(option.letter)
+              }))
+            }
+          };
+        }
+
+        return {
+          row: index + 2,
+          valid: false,
+          text,
+          reason
+        };
+      });
+
+      setImportPreview(preview);
+    } catch (err) {
+      setError('Unable to read this Excel file. Please use the provided template.');
+    }
+  };
+
+  reader.readAsArrayBuffer(file);
+  e.target.value = '';
+}
+
+function addImportedQuestions() {
+  const validQuestions = importPreview
+    .filter(item => item.valid)
+    .map(item => item.question);
+
+  if (!validQuestions.length) {
+    setError('There are no valid questions to import.');
+    return;
+  }
+
+  setForm(f => ({
+    ...f,
+    questions: [...f.questions, ...validQuestions]
+  }));
+
+  setImportPreview([]);
+  setError('');
+}
+
 
   async function publish(id) {
     try {
@@ -336,6 +547,120 @@ export default function Creator() {
             </label>
           </div>
 
+          <div className="marking-settings">
+            <h3>Quiz marking scheme</h3>
+            <p className="muted small">
+              These marks will apply equally to every question in this quiz.
+            </p>
+
+            <div className="grid2">
+              <label>
+                Marks for each correct answer
+                <input
+                  type="number"
+                  min="0.01"
+                  step="any"
+                  required
+                  placeholder="Enter correct marks"
+                  value={form.correctMarks}
+                  onChange={e =>
+                    setForm({
+                      ...form,
+                      correctMarks: e.target.value
+                    })
+                  }
+                />
+              </label>
+
+              <label>
+                Negative marks for each wrong answer
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  required
+                  placeholder="Enter negative marks"
+                  value={form.negativeMarks}
+                  onChange={e =>
+                    setForm({
+                      ...form,
+                      negativeMarks: e.target.value
+                    })
+                  }
+                />
+              </label>
+            </div>
+
+            <p className="muted small">
+              Unanswered questions receive 0 marks. Enter 0 for negative
+              marks if you don't want negative marking.
+            </p>
+          </div>
+<div className="marking-settings">
+  <h3>Bulk import questions</h3>
+
+  <p className="muted small">
+    Upload your completed Excel template to add multiple questions at once.
+    Existing questions will be preserved.
+  </p>
+
+  <label>
+    Upload Excel file (.xlsx)
+    <input
+      type="file"
+      accept=".xlsx,.xls"
+      onChange={handleExcelUpload}
+    />
+  </label>
+
+  {importPreview.length > 0 && (
+    <div>
+      <div className="row between">
+        <strong>Import preview</strong>
+        <span className="muted small">
+          {importPreview.filter(q => q.valid).length} valid ·{' '}
+          {importPreview.filter(q => !q.valid).length} invalid
+        </span>
+      </div>
+
+      {importPreview.map(item => (
+        <div className="question-editor" key={item.row}>
+          <div className="row between">
+            <strong>Excel row {item.row}</strong>
+            <span className={item.valid ? 'status published' : 'status'}>
+              {item.valid ? 'Valid' : 'Invalid'}
+            </span>
+          </div>
+
+          <p>{item.text || item.question?.text || 'Empty question'}</p>
+
+          {!item.valid && (
+            <p className="error">{item.reason}</p>
+          )}
+        </div>
+      ))}
+
+      <div className="row">
+        <button
+          type="button"
+          className="primary"
+          onClick={addImportedQuestions}
+          disabled={!importPreview.some(item => item.valid)}
+        >
+          Add {importPreview.filter(item => item.valid).length} valid questions
+        </button>
+
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => setImportPreview([])}
+        >
+          Cancel import
+        </button>
+      </div>
+    </div>
+  )}
+</div>
           <h3>Questions</h3>
 
           {form.questions.map((q, i) => (
@@ -366,47 +691,19 @@ export default function Creator() {
                 />
               </label>
 
-              <div className="grid2">
-                <label>
-                  Question type
-                  <select
-                    value={q.type}
-                    onChange={e =>
-                      changeQuestionType(i, e.target.value)
-                    }
-                  >
-                    <option value="single">Single correct</option>
-                    <option value="multiple">Multiple correct</option>
-                    <option value="true_false">True / False</option>
-                  </select>
-                </label>
-
-                <label>
-                  Marks for correct answer
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.5"
-                    value={q.marks}
-                    onChange={e =>
-                      setQ(i, 'marks', Number(e.target.value))
-                    }
-                  />
-                </label>
-
-                <label>
-                  Negative marks for wrong answer
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.25"
-                    value={q.negativeMarks}
-                    onChange={e =>
-                      setQ(i, 'negativeMarks', Number(e.target.value))
-                    }
-                  />
-                </label>
-              </div>
+              <label>
+                Question type
+                <select
+                  value={q.type}
+                  onChange={e =>
+                    changeQuestionType(i, e.target.value)
+                  }
+                >
+                  <option value="single">Single correct</option>
+                  <option value="multiple">Multiple correct</option>
+                  <option value="true_false">True / False</option>
+                </select>
+              </label>
 
               <label>
                 Explanation
@@ -553,7 +850,10 @@ export default function Creator() {
               </button>
 
               {q.status === 'published' && (
-                <Link to={`/creator/analytics/${q._id}`}className="primary inline back-button">
+                <Link
+                  to={`/creator/analytics/${q._id}`}
+                  className="primary inline back-button"
+                >
                   View analytics →
                 </Link>
               )}

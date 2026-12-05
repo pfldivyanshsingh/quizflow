@@ -842,3 +842,21 @@ button.history-filter:not(.completed-filter):not(.progress-filter).active {
   background-color: #2563eb !important;
   color: #ffffff !important;
 }
+
+
+.quiz-layout .question-nav .number-grid button.question-answered {
+  background-color: #16a34a !important;
+  color: #ffffff !important;
+  border: 1px solid #16a34a !important;
+}
+
+.quiz-layout .question-nav .number-grid button.question-unanswered {
+  background-color: #facc15 !important;
+  color: #1f2937 !important;
+  border: 1px solid #facc15 !important;
+}
+
+.quiz-layout .question-nav .number-grid button.current {
+  outline: 3px solid #8b3a32 !important;
+  outline-offset: 3px;
+}
