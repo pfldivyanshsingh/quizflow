@@ -178,18 +178,23 @@ export default function Home() {
           >
             <label className="home-input-label">
               Quiz code
-              <input
-                className="home-code-input"
-                value={code}
-                onChange={e => {
-                  setCode(e.target.value.toUpperCase());
-                  setQuiz(null);
-                  setError('');
-                }}
-                placeholder="ENTER QUIZ CODE"
-                maxLength={8}
-                required
-              />
+              
+<input
+  className="home-code-input"
+  type="text"
+  value={code}
+  onChange={e => {
+    const value = e.target.value.toUpperCase();
+    setCode(value);
+    setQuiz(null);
+    setError('');
+  }}
+  placeholder="ENTER QUIZ CODE"
+  maxLength={8}
+  autoComplete="off"
+  required
+/>
+
             </label>
 
             <button
