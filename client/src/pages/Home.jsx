@@ -15,6 +15,17 @@ export default function Home() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
+  // Redirect logged-in users to their respective dashboards
+  useEffect(() => {
+    if (authLoading) return;
+
+    if (user?.role === 'creator') {
+      nav('/creator', { replace: true });
+    } else if (user?.role === 'answerer') {
+      nav('/answerer', { replace: true });
+    }
+  }, [user, authLoading, nav]);
+
   async function findQuiz(value) {
     const quizCode = value.trim().toUpperCase();
 
@@ -48,11 +59,11 @@ export default function Home() {
   useEffect(() => {
     const queryCode = searchParams.get('code');
 
-    if (queryCode && !authLoading) {
+    if (queryCode && !authLoading && !user) {
       setCode(queryCode.toUpperCase());
       findQuiz(queryCode);
     }
-  }, [searchParams, authLoading]);
+  }, [searchParams, authLoading, user]);
 
   async function joinQuiz(e) {
     e.preventDefault();
@@ -109,6 +120,11 @@ export default function Home() {
     } finally {
       setBusy(false);
     }
+  }
+
+  // Wait for authentication and redirect logged-in users
+  if (authLoading || user) {
+    return null;
   }
 
   return (
@@ -321,23 +337,22 @@ export default function Home() {
         </button>
       </section>
 
-<footer className="site-footer">
-  <p>
-    Made with <span className="footer-heart">♥</span> by{' '}
-    <strong>Divyansh Singh</strong>
-    <span className="footer-lizard"> 🦎</span>
-  </p>
+      <footer className="site-footer">
+        <p>
+          Made with <span className="footer-heart">♥</span> by{' '}
+          <strong>Divyansh Singh</strong>
+          <span className="footer-lizard"> 🦎</span>
+        </p>
 
-  <a
-    href="https://www.linkedin.com/in/pfldivyanshsingh"
-    target="_blank"
-    rel="noopener noreferrer"
-    className="footer-linkedin"
-  >
-    LinkedIn ↗
-  </a>
-</footer>
-
+        <a
+          href="https://www.linkedin.com/in/pfldivyanshsingh"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="footer-linkedin"
+        >
+          LinkedIn ↗
+        </a>
+      </footer>
 
     </div>
   );
