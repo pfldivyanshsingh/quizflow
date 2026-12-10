@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 export default function Layout({ children }) {
-  const { user, logout } = useAuth();
+  const { user, loading, logout } = useAuth();
   const nav = useNavigate();
 
   const handleLogout = async () => {
@@ -20,33 +20,35 @@ export default function Layout({ children }) {
         </Link>
 
         <nav className="topbar-nav">
-          {user ? (
-            <>
-              <div className="user-info">
-                <span className="user-name">{user.name}</span>
-                <span className="user-role">
-                  {user.role?.toUpperCase()}
-                </span>
-              </div>
+          {!loading && (
+            user ? (
+              <>
+                <div className="user-info">
+                  <span className="user-name">{user.name}</span>
+                  <span className="user-role">
+                    {user.role?.toUpperCase()}
+                  </span>
+                </div>
 
-              <button
-                className="logout-btn"
-                onClick={handleLogout}
-              >
-                <span>Log out</span>
-                <span className="logout-arrow">→</span>
-              </button>
-            </>
-          ) : (
-            <>
-              <Link className="nav-login" to="/login">
-                Login
-              </Link>
+                <button
+                  className="logout-btn"
+                  onClick={handleLogout}
+                >
+                  <span>Log out</span>
+                  <span className="logout-arrow">→</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <Link className="nav-login" to="/login">
+                  Login
+                </Link>
 
-              <Link className="nav-signup" to="/register">
-                Sign Up
-              </Link>
-            </>
+                <Link className="nav-signup" to="/register">
+                  Sign Up
+                </Link>
+              </>
+            )
           )}
         </nav>
       </header>

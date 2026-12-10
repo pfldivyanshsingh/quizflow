@@ -1640,3 +1640,201 @@ main.container:has(.home-page) {
 
 
 
+
+/* =========================================
+   WAYQUIZFLOW - DARK NAVY & CYAN BUTTON THEME
+========================================= */
+
+:root {
+  --primary: #06B6D4;
+  --primary-hover: #0891B2;
+  --navy: #0B1220;
+  --light-cyan: #CFFAFE;
+  --disabled-cyan: #A5DDE5;
+}
+
+/* Main buttons throughout the application */
+button:not(.history-filter):not(.attempt-filter):not(.question-answered):not(.question-unanswered),
+.primary,
+.secondary,
+.textbtn,
+.logout-btn,
+.history-back-btn,
+.history-view-btn,
+.back-button,
+.home-find-btn,
+.home-join-btn,
+.home-cta-btn,
+.nav-signup {
+  background: var(--primary) !important;
+  color: #FFFFFF !important;
+  border: 1px solid var(--primary) !important;
+  transition: all 0.2s ease;
+}
+
+/* Hover */
+button:not(.history-filter):not(.attempt-filter):not(.question-answered):not(.question-unanswered):hover:not(:disabled),
+.primary:hover,
+.secondary:hover,
+.textbtn:hover,
+.logout-btn:hover,
+.history-back-btn:hover,
+.history-view-btn:hover,
+.back-button:hover,
+.home-find-btn:hover,
+.home-join-btn:hover,
+.home-cta-btn:hover,
+.nav-signup:hover {
+  background: var(--primary-hover) !important;
+  border-color: var(--primary-hover) !important;
+  color: #FFFFFF !important;
+}
+
+/* Button text and icons */
+button:not(.history-filter):not(.attempt-filter) *,
+.primary *,
+.secondary *,
+.logout-btn * {
+  color: #FFFFFF !important;
+}
+
+/* Disabled buttons */
+button:disabled,
+.primary:disabled,
+.secondary:disabled {
+  background: var(--disabled-cyan) !important;
+  border-color: var(--disabled-cyan) !important;
+  color: #FFFFFF !important;
+  opacity: 0.7;
+  cursor: not-allowed;
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+/* Navbar */
+.brand {
+  color: var(--navy) !important;
+}
+
+.brand span:first-child {
+  color: var(--primary) !important;
+}
+
+.brand-dot {
+  color: var(--primary) !important;
+}
+
+/* Login link - lighter secondary style */
+.nav-login {
+  background: var(--light-cyan) !important;
+  color: var(--navy) !important;
+  border: 1px solid #A5F3FC !important;
+}
+
+.nav-login:hover {
+  background: #A5F3FC !important;
+  color: var(--navy) !important;
+}
+
+/* Navbar signup */
+.nav-signup {
+  background: var(--primary) !important;
+  color: #FFFFFF !important;
+}
+
+/* Home page accent colours */
+.home-content h1 span,
+.home-section-heading > span,
+.home-card-label,
+.home-field-heading span {
+  color: var(--primary-hover);
+}
+
+.home-badge {
+  background: var(--light-cyan);
+  color: var(--navy);
+  border-color: #A5F3FC;
+}
+
+.home-badge-dot {
+  background: var(--primary);
+}
+
+.home-card-icon,
+.home-feature-icon {
+  background: var(--light-cyan);
+  color: var(--navy);
+}
+
+/* Input focus */
+input:focus,
+textarea:focus,
+select:focus,
+.home-code-input:focus,
+.home-guest-fields input:focus {
+  border-color: var(--primary) !important;
+  box-shadow: 0 0 0 3px rgba(6, 182, 212, 0.15) !important;
+}
+
+/* Quiz current question indicator */
+.quiz-layout .question-nav .number-grid button.current {
+  outline: 3px solid var(--primary) !important;
+  outline-offset: 3px;
+}
+
+/* Preserve meaningful status colours */
+.history-filter.completed-filter,
+.history-filter.completed-filter.active {
+  background: #27804C !important;
+  border-color: #27804C !important;
+  color: #FFFFFF !important;
+}
+
+.history-filter.progress-filter,
+.history-filter.progress-filter.active {
+  background: #D69E00 !important;
+  border-color: #D69E00 !important;
+  color: #FFFFFF !important;
+}
+
+.quiz-layout .question-nav .number-grid button.question-answered {
+  background: #16A34A !important;
+  border-color: #16A34A !important;
+  color: #FFFFFF !important;
+}
+
+.quiz-layout .question-nav .number-grid button.question-unanswered {
+  background: #FACC15 !important;
+  border-color: #FACC15 !important;
+  color: #1F2937 !important;
+}
+/* Analytics button - Violet with red border */
+.analytics-btn,
+.analytics-button,
+button.analytics {
+  background: #6366F1 !important;
+  color: #FFFFFF !important;
+  border: 2px solid #DC2626 !important;
+  transition: all 0.2s ease;
+}
+
+.analytics-btn:hover,
+.analytics-button:hover,
+button.analytics:hover {
+  background: #2b7b84 !important;
+  border-color: #B91C1C !important;
+  color: #FFFFFF !important;
+}
+/* View Analytics button */
+a.primary.back-button {
+  background: #2b7b84 !important;
+  color: #FFFFFF !important;
+  border: 2px solid #DC2626 !important;
+  transition: all 0.2s ease;
+}
+
+a.primary.back-button:hover {
+  background: #0891B2 !important;
+  border-color: #B91C1C !important;
+  color: #FFFFFF !important;
+}
