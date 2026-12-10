@@ -1,0 +1,5 @@
+
+User-agent: *
+Allow: /
+
+Sitemap: https://wayquizflow.vercel.app/sitemap.xml
