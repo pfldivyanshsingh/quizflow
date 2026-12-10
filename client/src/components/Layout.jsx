@@ -54,21 +54,43 @@ export default function Layout({ children }) {
       </header>
 
       <main className="container">
-  {loading ? (
-    <div className="auth-loading">
-      <div className="loading-logo">
-        WayQuiz<span> Flow</span>.
-      </div>
+        {loading ? (
+          <div className="auth-loading">
+            <div className="loading-logo">
+              WayQuiz<span> Flow</span>.
+            </div>
 
-      <div className="loading-spinner"></div>
+            <div className="loading-spinner"></div>
 
-      <h3>Getting things ready...</h3>
-      <p>Checking your login status</p>
-    </div>
-  ) : (
-    children
-  )}
-</main>
+            <h3>Getting things ready...</h3>
+            <p>Checking your login status</p>
+          </div>
+        ) : (
+          children
+        )}
+      </main>
+
+      <footer className="site-footer">
+        <p>
+          Made with <span className="footer-heart">♥</span> by Divyansh Singh🦎
+        </p>
+
+        <div className="footer-links">
+          <Link to="/contacts">Contact</Link>
+
+          <a
+            href="https://linkedin.com/in/pfldivyanshsingh"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            LinkedIn
+          </a>
+
+          <a href="mailto:pfldivyanshsingh@gmail.com">
+            Email
+          </a>
+        </div>
+      </footer>
     </>
   );
 }

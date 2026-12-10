@@ -342,22 +342,7 @@ export default function Home() {
         </button>
       </section>
 
-      <footer className="site-footer">
-        <p>
-          Made with <span className="footer-heart">♥</span> by{' '}
-          <strong>Divyansh Singh</strong>
-          <span className="footer-lizard"> 🦎</span>
-        </p>
 
-        <a
-          href="https://www.linkedin.com/in/pfldivyanshsingh"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="footer-linkedin"
-        >
-          LinkedIn ↗
-        </a>
-      </footer>
 
     </div>
   );

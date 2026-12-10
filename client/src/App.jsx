@@ -4,7 +4,7 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
 import Protected from "./components/Protected";
 import Layout from "./components/Layout";
-
+import Contacts from './pages/Contacts';
 import ParticipantAttempt from "./pages/ParticipantAttempt";
 import Auth from "./pages/Auth";
 import Creator from "./pages/Creator";
@@ -25,7 +25,7 @@ export default function App() {
 
             <Route path="/login" element={<Auth mode="login" />} />
             <Route path="/register" element={<Auth mode="register" />} />
-
+            <Route path="/contacts" element={<Contacts />} />
             {/* Creator routes */}
             <Route element={<Protected role="creator" />}>
               <Route path="/creator" element={<Creator />} />
