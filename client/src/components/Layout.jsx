@@ -54,8 +54,21 @@ export default function Layout({ children }) {
       </header>
 
       <main className="container">
-        {children}
-      </main>
+  {loading ? (
+    <div className="auth-loading">
+      <div className="loading-logo">
+        WayQuiz<span> Flow</span>.
+      </div>
+
+      <div className="loading-spinner"></div>
+
+      <h3>Getting things ready...</h3>
+      <p>Checking your login status</p>
+    </div>
+  ) : (
+    children
+  )}
+</main>
     </>
   );
 }
