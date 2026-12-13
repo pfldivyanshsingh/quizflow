@@ -11,6 +11,9 @@ export function generateQuizPDF(quiz, includeAnswers = false) {
   const contentWidth = pageWidth - margin * 2;
   let y = 20;
 
+  const formatText = text =>
+    String(text ?? '').replace(/₹/g, 'Rs. ');
+
   const addPageIfNeeded = (space = 15) => {
     if (y + space > pageHeight - 18) {
       doc.addPage();
@@ -31,7 +34,7 @@ export function generateQuizPDF(quiz, includeAnswers = false) {
     doc.setTextColor(...color);
 
     const lines = doc.splitTextToSize(
-      String(text || ''),
+      formatText(text),
       contentWidth - indent
     );
 
@@ -49,10 +52,11 @@ export function generateQuizPDF(quiz, includeAnswers = false) {
 
   y += 12;
 
-  doc.setFontSize(16);
-  doc.text(quiz.title || 'Question Paper', margin, y);
-
-  y += 9;
+  addText(quiz.title || 'Question Paper', {
+    size: 16,
+    bold: true,
+    color: [30, 27, 75]
+  });
 
   doc.setDrawColor(99, 102, 241);
   doc.line(margin, y, pageWidth - margin, y);
@@ -60,7 +64,10 @@ export function generateQuizPDF(quiz, includeAnswers = false) {
   y += 9;
 
   if (quiz.description) {
-    addText(quiz.description, { size: 10, color: [90, 90, 90] });
+    addText(quiz.description, {
+      size: 10,
+      color: [90, 90, 90]
+    });
   }
 
   addText(
@@ -144,6 +151,7 @@ export function generateQuizPDF(quiz, includeAnswers = false) {
 
   for (let page = 1; page <= totalPages; page++) {
     doc.setPage(page);
+    doc.setFont('helvetica', 'normal');
     doc.setFontSize(9);
     doc.setTextColor(120, 120, 120);
 
