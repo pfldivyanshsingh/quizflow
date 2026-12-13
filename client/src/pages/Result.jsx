@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useParams, Link } from 'react-router-dom';
 import api from '../services/api';
-
+import { generateAttemptPDF } from '../utils/generateAttemptPDF';
 export default function Result() {
   const { id } = useParams();
   const { state } = useLocation();
@@ -95,7 +95,9 @@ export default function Result() {
     Number(value || 0).toFixed(2).replace(/\.?0+$/, '');
 
   const isGuest = Boolean(guestToken);
-
+const downloadReport = type => {
+  generateAttemptPDF(result, type);
+};
   return (
     <>
       <div className="result-hero card">
@@ -141,7 +143,37 @@ export default function Result() {
           </div>
         </div>
       </div>
+<div className="card attempt-downloads">
+  <h3>Download your answers</h3>
+  <p className="muted">
+    Download questions and review your performance in PDF format.
+  </p>
 
+  <div className="attempt-download-grid">
+    <button onClick={() => downloadReport('all')}>
+      All Questions
+    </button>
+
+    <button onClick={() => downloadReport('correct')}>
+      Correct Answers
+    </button>
+
+    <button onClick={() => downloadReport('wrong')}>
+      Wrong Answers
+    </button>
+
+    <button onClick={() => downloadReport('unanswered')}>
+      Unanswered
+    </button>
+
+    <button
+      className="complete-report-btn"
+      onClick={() => downloadReport('complete')}
+    >
+      Download Complete Report
+    </button>
+  </div>
+</div>
       <h2>Answer review</h2>
 
       {result.review?.map((q, i) => (

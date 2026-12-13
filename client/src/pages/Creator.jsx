@@ -1,7 +1,9 @@
+
 import * as XLSX from 'xlsx';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../services/api';
+import { generateQuizPDF } from '../utils/generateQuizPDF';
 
 const blankQ = () => ({
   text: '',
@@ -36,29 +38,6 @@ export default function Creator() {
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(blankForm());
 
-  async function toggleActive(quiz) {
-  const nextStatus = quiz.isActive === false;
-
-  const confirmed = window.confirm(
-    nextStatus
-      ? `Reactivate "${quiz.title}"? Participants will be able to start new attempts.`
-      : `Deactivate "${quiz.title}"? Participants will no longer be able to start new attempts.`
-  );
-
-  if (!confirmed) return;
-
-  try {
-    await api.patch(`/quizzes/${quiz._id}/active`, {
-      isActive: nextStatus
-    });
-
-    await load();
-  } catch (e) {
-    setError(e.response?.data?.message || e.message);
-  }
-}
-
-
   async function load() {
     try {
       const res = await api.get('/quizzes/my');
@@ -72,9 +51,40 @@ export default function Creator() {
     load();
   }, []);
 
+  async function toggleActive(quiz) {
+    const nextStatus = quiz.isActive === false;
+
+    const confirmed = window.confirm(
+      nextStatus
+        ? `Reactivate "${quiz.title}"? Participants will be able to start new attempts.`
+        : `Deactivate "${quiz.title}"? Participants will no longer be able to start new attempts.`
+    );
+
+    if (!confirmed) return;
+
+    try {
+      await api.patch(`/quizzes/${quiz._id}/active`, {
+        isActive: nextStatus
+      });
+
+      await load();
+    } catch (e) {
+      setError(e.response?.data?.message || e.message);
+    }
+  }
+
+  function downloadQuestionPaper(quiz) {
+    generateQuizPDF(quiz, false);
+  }
+
+  function downloadAnswerKey(quiz) {
+    generateQuizPDF(quiz, true);
+  }
+
   function openCreate() {
     setEditingId(null);
     setForm(blankForm());
+    setImportPreview([]);
     setError('');
     setShow(true);
   }
@@ -95,7 +105,6 @@ export default function Creator() {
         access: quiz.access || 'public',
         maxAttempts: quiz.maxAttempts || 1,
         resultsMode: quiz.resultsMode || 'immediate',
-
         correctMarks: quiz.correctMarks ?? '',
         negativeMarks: quiz.negativeMarks ?? '',
 
@@ -113,6 +122,7 @@ export default function Creator() {
         }))
       });
 
+      setImportPreview([]);
       setShow(true);
       window.scrollTo({ top: 0, behavior: 'smooth' });
 
@@ -248,9 +258,7 @@ export default function Creator() {
       maxAttempts: Number(form.maxAttempts),
       questions: form.questions.map(q => ({
         ...q,
-        options: q.options.map(o => ({
-          ...o
-        }))
+        options: q.options.map(o => ({ ...o }))
       }))
     };
 
@@ -266,6 +274,7 @@ export default function Creator() {
       setShow(false);
       setEditingId(null);
       setForm(blankForm());
+      setImportPreview([]);
 
       await load();
 
@@ -276,175 +285,223 @@ export default function Creator() {
     }
   }
 
-function handleExcelUpload(e) {
-  const file = e.target.files?.[0];
-  if (!file) return;
+  function handleExcelUpload(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
 
-  setError('');
-  setImportPreview([]);
+    setError('');
+    setImportPreview([]);
 
-  const reader = new FileReader();
+    const reader = new FileReader();
 
-  reader.onload = event => {
-    try {
-      const workbook = XLSX.read(event.target.result, { type: 'array' });
-      const sheet = workbook.Sheets[workbook.SheetNames[0]];
+    reader.onload = event => {
+      try {
+        const workbook = XLSX.read(event.target.result, {
+          type: 'array'
+        });
 
-      const rows = XLSX.utils.sheet_to_json(sheet, {
-        defval: '',
-        raw: false
-      });
+        const sheet = workbook.Sheets[workbook.SheetNames[0]];
 
-      if (!rows.length) {
-        setError('The Excel file has no question rows.');
-        return;
-      }
+        const rows = XLSX.utils.sheet_to_json(sheet, {
+          defval: '',
+          raw: false
+        });
 
-      const requiredHeaders = [
-        'Question', 'Type', 'Option A', 'Option B',
-        'Option C', 'Option D', 'Correct Answer', 'Explanation'
-      ];
-
-      const headers = Object.keys(rows[0]);
-      const missing = requiredHeaders.filter(h => !headers.includes(h));
-
-      if (missing.length) {
-        setError(`Missing Excel columns: ${missing.join(', ')}`);
-        return;
-      }
-
-      const existingQuestions = new Set(
-        form.questions.map(q => q.text.trim().toLowerCase()).filter(Boolean)
-      );
-
-      const importedQuestions = new Set();
-
-      const preview = rows.map((row, index) => {
-        const text = String(row.Question || '').trim();
-        const type = String(row.Type || '').trim().toLowerCase();
-        const explanation = String(row.Explanation || '').trim();
-
-        const optionValues = [
-          row['Option A'], row['Option B'],
-          row['Option C'], row['Option D']
-        ].map(value => String(value || '').trim());
-
-        const answer = String(row['Correct Answer'] || '')
-          .trim()
-          .toUpperCase();
-
-        const letters = answer
-          .split(',')
-          .map(value => value.trim())
-          .filter(Boolean);
-
-        let reason = '';
-
-        if (!text) reason = 'Question text is required.';
-        else if (!['single', 'multiple', 'true_false'].includes(type)) {
-          reason = 'Invalid type. Use single, multiple, or true_false.';
-        } else if (existingQuestions.has(text.toLowerCase()) ||
-                   importedQuestions.has(text.toLowerCase())) {
-          reason = 'Duplicate question.';
+        if (!rows.length) {
+          setError('The Excel file has no question rows.');
+          return;
         }
 
-        const usedOptions = optionValues
-          .map((value, i) => ({ text: value, letter: String.fromCharCode(65 + i) }))
-          .filter(option => option.text);
+        const requiredHeaders = [
+          'Question',
+          'Type',
+          'Option A',
+          'Option B',
+          'Option C',
+          'Option D',
+          'Correct Answer',
+          'Explanation'
+        ];
 
-        if (!reason && usedOptions.length < 2) {
-          reason = 'At least two options are required.';
+        const headers = Object.keys(rows[0]);
+        const missing = requiredHeaders.filter(
+          h => !headers.includes(h)
+        );
+
+        if (missing.length) {
+          setError(`Missing Excel columns: ${missing.join(', ')}`);
+          return;
         }
 
-        if (!reason && optionValues.some((value, i) =>
-          value && optionValues.slice(0, i).some(v => !v)
-        )) {
-          reason = 'Options must be filled in order without gaps.';
-        }
+        const existingQuestions = new Set(
+          form.questions
+            .map(q => q.text.trim().toLowerCase())
+            .filter(Boolean)
+        );
 
-        if (!reason && type === 'true_false' &&
-            (optionValues[0].toLowerCase() !== 'true' ||
-             optionValues[1].toLowerCase() !== 'false' ||
-             optionValues[2] || optionValues[3])) {
-          reason = 'True/False questions must use Option A = True and Option B = False.';
-        }
+        const importedQuestions = new Set();
 
-        if (!reason && (!letters.length ||
-            letters.some(letter => !['A', 'B', 'C', 'D'].includes(letter)) ||
-            new Set(letters).size !== letters.length)) {
-          reason = 'Correct Answer must contain valid option letters, e.g. A or A,C.';
-        }
+        const preview = rows.map((row, index) => {
+          const text = String(row.Question || '').trim();
+          const type = String(row.Type || '').trim().toLowerCase();
+          const explanation = String(row.Explanation || '').trim();
 
-        if (!reason && letters.some(letter =>
-          !usedOptions.some(option => option.letter === letter)
-        )) {
-          reason = 'Correct Answer refers to an empty option.';
-        }
+          const optionValues = [
+            row['Option A'],
+            row['Option B'],
+            row['Option C'],
+            row['Option D']
+          ].map(value => String(value || '').trim());
 
-        if (!reason && type === 'single' && letters.length !== 1) {
-          reason = 'Single questions must have exactly one correct answer.';
-        }
+          const answer = String(row['Correct Answer'] || '')
+            .trim()
+            .toUpperCase();
 
-        if (!reason && type === 'true_false' &&
-            (letters.length !== 1 || !['A', 'B'].includes(letters[0]))) {
-          reason = 'True/False questions must have A or B as the correct answer.';
-        }
+          const letters = answer
+            .split(',')
+            .map(value => value.trim())
+            .filter(Boolean);
 
-        if (!reason) {
-          importedQuestions.add(text.toLowerCase());
+          let reason = '';
+
+          if (!text) {
+            reason = 'Question text is required.';
+          } else if (!['single', 'multiple', 'true_false'].includes(type)) {
+            reason = 'Invalid type. Use single, multiple, or true_false.';
+          } else if (
+            existingQuestions.has(text.toLowerCase()) ||
+            importedQuestions.has(text.toLowerCase())
+          ) {
+            reason = 'Duplicate question.';
+          }
+
+          const usedOptions = optionValues
+            .map((value, i) => ({
+              text: value,
+              letter: String.fromCharCode(65 + i)
+            }))
+            .filter(option => option.text);
+
+          if (!reason && usedOptions.length < 2) {
+            reason = 'At least two options are required.';
+          }
+
+          if (
+            !reason &&
+            optionValues.some((value, i) =>
+              value && optionValues.slice(0, i).some(v => !v)
+            )
+          ) {
+            reason = 'Options must be filled in order without gaps.';
+          }
+
+          if (
+            !reason &&
+            type === 'true_false' &&
+            (
+              optionValues[0].toLowerCase() !== 'true' ||
+              optionValues[1].toLowerCase() !== 'false' ||
+              optionValues[2] ||
+              optionValues[3]
+            )
+          ) {
+            reason = 'True/False questions must use Option A = True and Option B = False.';
+          }
+
+          if (
+            !reason &&
+            (
+              !letters.length ||
+              letters.some(letter => !['A', 'B', 'C', 'D'].includes(letter)) ||
+              new Set(letters).size !== letters.length
+            )
+          ) {
+            reason = 'Correct Answer must contain valid option letters, e.g. A or A,C.';
+          }
+
+          if (
+            !reason &&
+            letters.some(letter =>
+              !usedOptions.some(option => option.letter === letter)
+            )
+          ) {
+            reason = 'Correct Answer refers to an empty option.';
+          }
+
+          if (!reason && type === 'single' && letters.length !== 1) {
+            reason = 'Single questions must have exactly one correct answer.';
+          }
+
+          if (
+            !reason &&
+            type === 'true_false' &&
+            (
+              letters.length !== 1 ||
+              !['A', 'B'].includes(letters[0])
+            )
+          ) {
+            reason = 'True/False questions must have A or B as the correct answer.';
+          }
+
+          if (!reason && type === 'multiple' && letters.length < 1) {
+            reason = 'Multiple questions must have at least one correct answer.';
+          }
+
+          if (!reason) {
+            importedQuestions.add(text.toLowerCase());
+
+            return {
+              row: index + 2,
+              valid: true,
+              question: {
+                text,
+                type,
+                explanation,
+                options: usedOptions.map(option => ({
+                  text: option.text,
+                  isCorrect: letters.includes(option.letter)
+                }))
+              }
+            };
+          }
 
           return {
             row: index + 2,
-            valid: true,
-            question: {
-              text,
-              type,
-              explanation,
-              options: usedOptions.map(option => ({
-                text: option.text,
-                isCorrect: letters.includes(option.letter)
-              }))
-            }
+            valid: false,
+            text,
+            reason
           };
-        }
+        });
 
-        return {
-          row: index + 2,
-          valid: false,
-          text,
-          reason
-        };
-      });
+        setImportPreview(preview);
 
-      setImportPreview(preview);
-    } catch (err) {
-      setError('Unable to read this Excel file. Please use the provided template.');
-    }
-  };
+      } catch (err) {
+        setError('Unable to read this Excel file. Please use the provided template.');
+      }
+    };
 
-  reader.readAsArrayBuffer(file);
-  e.target.value = '';
-}
-
-function addImportedQuestions() {
-  const validQuestions = importPreview
-    .filter(item => item.valid)
-    .map(item => item.question);
-
-  if (!validQuestions.length) {
-    setError('There are no valid questions to import.');
-    return;
+    reader.readAsArrayBuffer(file);
+    e.target.value = '';
   }
 
-  setForm(f => ({
-    ...f,
-    questions: [...f.questions, ...validQuestions]
-  }));
+  function addImportedQuestions() {
+    const validQuestions = importPreview
+      .filter(item => item.valid)
+      .map(item => item.question);
 
-  setImportPreview([]);
-  setError('');
-}
+    if (!validQuestions.length) {
+      setError('There are no valid questions to import.');
+      return;
+    }
 
+    setForm(f => ({
+      ...f,
+      questions: [...f.questions, ...validQuestions]
+    }));
+
+    setImportPreview([]);
+    setError('');
+  }
 
   async function publish(id) {
     try {
@@ -459,6 +516,7 @@ function addImportedQuestions() {
     setShow(false);
     setEditingId(null);
     setForm(blankForm());
+    setImportPreview([]);
     setError('');
   }
 
@@ -619,71 +677,63 @@ function addImportedQuestions() {
               marks if you don't want negative marking.
             </p>
           </div>
-<div className="marking-settings">
-  <h3>Bulk import questions</h3>
 
-  <p className="muted small">
-    Upload your completed Excel template to add multiple questions at once.
-    Existing questions will be preserved.
-  </p>
+          <div className="marking-settings">
+            <h3>Bulk import questions</h3>
 
-  <label>
-    Upload Excel file (.xlsx)
-    <input
-      type="file"
-      accept=".xlsx,.xls"
-      onChange={handleExcelUpload}
-    />
-  </label>
+            <p className="muted small">
+              Upload your completed Excel template to add multiple questions
+              at once. Existing questions will be preserved.
+            </p>
 
-  {importPreview.length > 0 && (
-    <div>
-      <div className="row between">
-        <strong>Import preview</strong>
-        <span className="muted small">
-          {importPreview.filter(q => q.valid).length} valid ·{' '}
-          {importPreview.filter(q => !q.valid).length} invalid
-        </span>
-      </div>
+            <label>
+              Upload Excel file (.xlsx)
+              <input
+                type="file"
+                accept=".xlsx,.xls"
+                onChange={handleExcelUpload}
+              />
+            </label>
 
-      {importPreview.map(item => (
-        <div className="question-editor" key={item.row}>
-          <div className="row between">
-            <strong>Excel row {item.row}</strong>
-            <span className={item.valid ? 'status published' : 'status'}>
-              {item.valid ? 'Valid' : 'Invalid'}
-            </span>
+            {importPreview.length > 0 && (
+              <div>
+                <div className="row between">
+                  <strong>Import preview</strong>
+                  <span className="muted small">
+                    {importPreview.filter(q => q.valid).length} valid ·{' '}
+                    {importPreview.filter(q => !q.valid).length} invalid
+                  </span>
+                </div>
+
+                {importPreview.map(item => (
+                  <div className="question-editor" key={item.row}>
+                    <div className="row between">
+                      <strong>Excel row {item.row}</strong>
+                      <span className={item.valid ? 'status published' : 'status'}>
+                        {item.valid ? 'Valid' : 'Invalid'}
+                      </span>
+                    </div>
+
+                    <p>{item.text || item.question?.text || 'Empty question'}</p>
+
+                    {!item.valid && (
+                      <p className="error">{item.reason}</p>
+                    )}
+                  </div>
+                ))}
+
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={addImportedQuestions}
+                  disabled={!importPreview.some(item => item.valid)}
+                >
+                  Add {importPreview.filter(item => item.valid).length} valid questions
+                </button>
+              </div>
+            )}
           </div>
 
-          <p>{item.text || item.question?.text || 'Empty question'}</p>
-
-          {!item.valid && (
-            <p className="error">{item.reason}</p>
-          )}
-        </div>
-      ))}
-
-      <div className="row">
-        <button
-          type="button"
-          className="primary"
-          onClick={addImportedQuestions}
-          disabled={!importPreview.some(item => item.valid)}
-        >
-          Add {importPreview.filter(item => item.valid).length} valid questions
-        </button>
-
-        <button
-          type="button"
-          className="secondary"
-          onClick={() => setImportPreview([])}
-        >
-          Cancel import
-        </button>
-      </div>
-    </div>
-  )}
-</div>
           <h3>Questions</h3>
 
           {form.questions.map((q, i) => (
@@ -833,150 +883,191 @@ function addImportedQuestions() {
         </form>
       )}
 
-      
-<div>
-  <h2>Active quizzes</h2>
+      <div>
+        <h2>Active quizzes</h2>
 
-  <div className="cards">
-    {quizzes
-      .filter(q => q.status === 'published' && q.isActive !== false)
-      .map(q => (
-        <article className="card" key={q._id}>
-          <div className="row between">
-            <span className="status published">Active</span>
+        <div className="cards">
+          {quizzes
+            .filter(q => q.status === 'published' && q.isActive !== false)
+            .map(q => (
+              <article className="card" key={q._id}>
+                <div className="row between">
+                  <span className="status published">Active</span>
 
-            <span className="muted small">
-              {q.participantCount || 0} submissions
-            </span>
-          </div>
+                  <span className="muted small">
+                    {q.participantCount || 0} submissions
+                  </span>
+                </div>
 
-          <h3>{q.title}</h3>
+                <h3>{q.title}</h3>
 
-          <p className="muted">
-            {q.questions?.length || 0} questions · {q.durationMinutes} min
-          </p>
+                <p className="muted">
+                  {q.questions?.length || 0} questions · {q.durationMinutes} min
+                </p>
 
-          <p>
-            Join code: <strong>{q.code}</strong>
-          </p>
+                <p>
+                  Join code: <strong>{q.code}</strong>
+                </p>
 
-          <div className="row">
-            <button
-              className="secondary"
-              onClick={() => openEdit(q._id)}
-            >
-              Edit quiz
-            </button>
+                <div className="quiz-card-actions">
+                  <div className="quiz-main-actions">
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => openEdit(q._id)}
+                    >
+                      Edit quiz
+                    </button>
 
-            <button
-              className="secondary"
-              onClick={() => toggleActive(q)}
-            >
-              Deactivate
-            </button>
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => toggleActive(q)}
+                    >
+                      Deactivate
+                    </button>
 
-            <Link
-              to={`/creator/analytics/${q._id}`}
-              className="primary inline back-button"
-            >
-              View analytics →
-            </Link>
-          </div>
-        </article>
-      ))}
-  </div>
+                    <Link
+                      to={`/creator/analytics/${q._id}`}
+                      className="primary inline back-button"
+                    >
+                      View analytics →
+                    </Link>
+                  </div>
 
-  <h2>Inactive quizzes</h2>
+                  <div className="quiz-pdf-actions">
+                    <button
+                      type="button"
+                      onClick={() => downloadQuestionPaper(q)}
+                    >
+                      <span>↓</span> Question Paper PDF
+                    </button>
 
-  <div className="cards">
-    {quizzes
-      .filter(q => q.status === 'published' && q.isActive === false)
-      .map(q => (
-        <article className="card" key={q._id}>
-          <div className="row between">
-            <span className="status archived">Inactive</span>
+                    <button
+                      type="button"
+                      onClick={() => downloadAnswerKey(q)}
+                    >
+                      <span>↓</span> Answer Key PDF
+                    </button>
+                  </div>
+                </div>
+              </article>
+            ))}
+        </div>
 
-            <span className="muted small">
-              {q.participantCount || 0} submissions
-            </span>
-          </div>
+        <h2>Inactive quizzes</h2>
 
-          <h3>{q.title}</h3>
+        <div className="cards">
+          {quizzes
+            .filter(q => q.status === 'published' && q.isActive === false)
+            .map(q => (
+              <article className="card" key={q._id}>
+                <div className="row between">
+                  <span className="status archived">Inactive</span>
 
-          <p className="muted">
-            {q.questions?.length || 0} questions · {q.durationMinutes} min
-          </p>
+                  <span className="muted small">
+                    {q.participantCount || 0} submissions
+                  </span>
+                </div>
 
-          <p>
-            Join code: <strong>{q.code}</strong>
-          </p>
+                <h3>{q.title}</h3>
 
-          <div className="row">
-            <button
-              className="secondary"
-              onClick={() => openEdit(q._id)}
-            >
-              Edit quiz
-            </button>
+                <p className="muted">
+                  {q.questions?.length || 0} questions · {q.durationMinutes} min
+                </p>
 
-            <button
-              className="primary"
-              onClick={() => toggleActive(q)}
-            >
-              Reactivate
-            </button>
+                <p>
+                  Join code: <strong>{q.code}</strong>
+                </p>
 
-            <Link
-              to={`/creator/analytics/${q._id}`}
-              className="primary inline back-button"
-            >
-              View analytics →
-            </Link>
-          </div>
-        </article>
-      ))}
-  </div>
+                <div className="quiz-card-actions">
+                  <div className="quiz-main-actions">
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => openEdit(q._id)}
+                    >
+                      Edit quiz
+                    </button>
 
-  <h2>Draft quizzes</h2>
+                    <button
+                      type="button"
+                      className="primary"
+                      onClick={() => toggleActive(q)}
+                    >
+                      Reactivate
+                    </button>
 
-  <div className="cards">
-    {quizzes
-      .filter(q => q.status === 'draft')
-      .map(q => (
-        <article className="card" key={q._id}>
-          <div className="row between">
-            <span className="status draft">Draft</span>
-            <span className="muted small">
-              {q.questions?.length || 0} questions
-            </span>
-          </div>
+                    <Link
+                      to={`/creator/analytics/${q._id}`}
+                      className="primary inline back-button"
+                    >
+                      View analytics →
+                    </Link>
+                  </div>
 
-          <h3>{q.title}</h3>
+                  <div className="quiz-pdf-actions">
+                    <button
+                      type="button"
+                      onClick={() => downloadQuestionPaper(q)}
+                    >
+                      <span>↓</span> Question Paper PDF
+                    </button>
 
-          <p className="muted">
-            {q.durationMinutes} min
-          </p>
+                    <button
+                      type="button"
+                      onClick={() => downloadAnswerKey(q)}
+                    >
+                      <span>↓</span> Answer Key PDF
+                    </button>
+                  </div>
+                </div>
+              </article>
+            ))}
+        </div>
 
-          <div className="row">
-            <button
-              className="secondary"
-              onClick={() => openEdit(q._id)}
-            >
-              Edit quiz
-            </button>
+        <h2>Draft quizzes</h2>
 
-            <button
-              className="primary"
-              onClick={() => publish(q._id)}
-            >
-              Publish
-            </button>
-          </div>
-        </article>
-      ))}
-  </div>
-</div>
+        <div className="cards">
+          {quizzes
+            .filter(q => q.status === 'draft')
+            .map(q => (
+              <article className="card" key={q._id}>
+                <div className="row between">
+                  <span className="status draft">Draft</span>
 
+                  <span className="muted small">
+                    {q.questions?.length || 0} questions
+                  </span>
+                </div>
+
+                <h3>{q.title}</h3>
+
+                <p className="muted">
+                  {q.durationMinutes} min
+                </p>
+
+                <div className="row">
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => openEdit(q._id)}
+                  >
+                    Edit quiz
+                  </button>
+
+                  <button
+                    type="button"
+                    className="primary"
+                    onClick={() => publish(q._id)}
+                  >
+                    Publish
+                  </button>
+                </div>
+              </article>
+            ))}
+        </div>
+      </div>
     </>
   );
 }

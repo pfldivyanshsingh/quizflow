@@ -2073,3 +2073,106 @@ a.primary.back-button:hover {
     font-size: 29px;
   }
 }
+
+.quiz-card-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 18px;
+  width: 100%;
+}
+
+.quiz-main-actions,
+.quiz-pdf-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.quiz-pdf-actions {
+  padding-top: 12px;
+  border-top: 1px solid #E5E7EB;
+}
+
+.quiz-pdf-actions button {
+  flex: 1;
+  min-width: 150px;
+  padding: 10px 14px;
+  border: 1px solid #C7D2FE;
+  border-radius: 9px;
+  background: #EEF2FF;
+  color: #4F46E5;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.quiz-pdf-actions button:hover {
+  background: #6366F1;
+  border-color: #6366F1;
+  color: #FFFFFF;
+}
+
+.quiz-pdf-actions button span {
+  margin-right: 5px;
+  font-size: 16px;
+}
+
+@media (max-width: 500px) {
+  .quiz-main-actions,
+  .quiz-pdf-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .quiz-main-actions button,
+  .quiz-main-actions a,
+  .quiz-pdf-actions button {
+    width: 100%;
+    justify-content: center;
+    text-align: center;
+  }
+}
+.attempt-downloads {
+  margin: 20px 0;
+  padding: 22px;
+}
+
+.attempt-downloads h3 {
+  margin-top: 0;
+  margin-bottom: 6px;
+}
+
+.attempt-download-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.attempt-download-grid button {
+  padding: 10px 16px;
+  border: 1px solid #6366F1;
+  border-radius: 8px;
+  background: #EEF2FF;
+  color: #4338CA;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.attempt-download-grid button:hover {
+  background: #6366F1;
+  color: white;
+}
+
+.attempt-download-grid .complete-report-btn {
+  background: #6366F1;
+  color: white;
+}
+
+.attempt-download-grid .complete-report-btn:hover {
+  background: #4F46E5;
+}
