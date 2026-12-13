@@ -13,8 +13,14 @@ export function generateAttemptPDF(result, reportType = 'all') {
   const formatMarks = value =>
     Number(value || 0).toFixed(2).replace(/\.?0+$/, '');
 
-  const formatText = text =>
-    String(text ?? '').replace(/₹/g, 'Rs. ');
+const formatText = text =>
+  String(text ?? '')
+    .replace(/₹/g, 'Rs. ')
+    .replace(/[−–—]/g, '-')
+    .replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'")
+    .replace(/\u00A0/g, ' ')
+    .replace(/[^\x20-\x7E\n\r\t]/g, '');
 
   const safeName = value =>
     String(value || 'Quiz').replace(/[^a-z0-9]/gi, '_');

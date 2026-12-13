@@ -11,8 +11,14 @@ export function generateQuizPDF(quiz, includeAnswers = false) {
   const contentWidth = pageWidth - margin * 2;
   let y = 20;
 
-  const formatText = text =>
-    String(text ?? '').replace(/₹/g, 'Rs. ');
+const formatText = text =>
+  String(text ?? '')
+    .replace(/₹/g, 'Rs. ')
+    .replace(/[−–—]/g, '-')
+    .replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'")
+    .replace(/\u00A0/g, ' ')
+    .replace(/[^\x20-\x7E\n\r\t]/g, '');
 
   const addPageIfNeeded = (space = 15) => {
     if (y + space > pageHeight - 18) {
