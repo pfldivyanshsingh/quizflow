@@ -13,6 +13,9 @@ export function generateAttemptPDF(result, reportType = 'all') {
   const formatMarks = value =>
     Number(value || 0).toFixed(2).replace(/\.?0+$/, '');
 
+  const formatText = text =>
+    String(text ?? '').replace(/₹/g, 'Rs. ');
+
   const safeName = value =>
     String(value || 'Quiz').replace(/[^a-z0-9]/gi, '_');
 
@@ -53,7 +56,7 @@ export function generateAttemptPDF(result, reportType = 'all') {
     doc.setTextColor(...color);
 
     const lines = doc.splitTextToSize(
-      String(text || ''),
+      formatText(text),
       contentWidth - indent
     );
 
@@ -89,15 +92,19 @@ export function generateAttemptPDF(result, reportType = 'all') {
   y += 9;
 
   // Score summary
-  addText(`Score: ${formatMarks(result.score)} / ${formatMarks(result.totalMarks)}`, {
-    bold: true
-  });
+  addText(
+    `Score: ${formatMarks(result.score)} / ${formatMarks(result.totalMarks)}`,
+    { bold: true }
+  );
 
   addText(`Percentage: ${formatMarks(result.percentage)}%`);
   addText(`Correct: ${result.correctCount || 0}`);
   addText(`Incorrect: ${result.incorrectCount || 0}`);
   addText(`Unanswered: ${result.unansweredCount || 0}`);
-  addText(`Negative Marks Deducted: ${formatMarks(result.negativeMarksDeducted)}`);
+
+  addText(
+    `Negative Marks Deducted: ${formatMarks(result.negativeMarksDeducted)}`
+  );
 
   y += 5;
 
@@ -109,10 +116,10 @@ export function generateAttemptPDF(result, reportType = 'all') {
   y += 3;
 
   // Question review
-  filteredQuestions.forEach((q, index) => {
-    addPageIfNeeded(35);
-
+  filteredQuestions.forEach(q => {
     const originalIndex = questions.indexOf(q);
+
+    addPageIfNeeded(35);
 
     addText(`Q${originalIndex + 1}. ${q.question}`, {
       bold: true,
@@ -123,8 +130,12 @@ export function generateAttemptPDF(result, reportType = 'all') {
       const letter = String.fromCharCode(65 + optionIndex);
 
       let suffix = '';
-      if (option.isCorrect) suffix = ' (Correct Answer)';
-      else if (option.selected) suffix = ' (Your Answer)';
+
+      if (option.isCorrect) {
+        suffix = ' (Correct Answer)';
+      } else if (option.selected) {
+        suffix = ' (Your Answer)';
+      }
 
       addText(`${letter}. ${option.text}${suffix}`, {
         indent: 5,
@@ -170,6 +181,7 @@ export function generateAttemptPDF(result, reportType = 'all') {
 
   for (let page = 1; page <= totalPages; page++) {
     doc.setPage(page);
+    doc.setFont('helvetica', 'normal');
     doc.setFontSize(9);
     doc.setTextColor(120, 120, 120);
 
